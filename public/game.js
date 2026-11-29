@@ -2128,7 +2128,14 @@
                         state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
                     }
                     tryAutoEat(maxHp, false);
-                    if (state.combat.hp <= 0) { state.combat.hp = maxHp; state.active = null; notify(`Defeated by ${b.name}! Cook more food.`); }
+                    if (state.combat.hp <= 0) {
+                        const repairFee = Math.min(state.gold, Math.min(500, Math.max(10, Math.round(state.gold * 0.05))));
+                        state.gold = Math.max(0, state.gold - repairFee);
+                        state.combat.hp = Math.max(1, Math.round(maxHp * 0.25));
+                        state.active = null;
+                        saveLocal();
+                        notify(`Defeated by ${b.name}! Paid ${fmtGold(repairFee)} Gear Repair.`);
+                    }
                 }
                 state.combat.enemyHp -= dmg;
                 if (state.active && state.combat.enemyHp <= 0) { awardBossKill(b, false); state.combat.enemyHp = b.hp; }
