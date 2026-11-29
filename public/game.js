@@ -1,0 +1,1994 @@
+// ArcheAge Idle Web v6.0 — SheoixAge Folio UI + Codependent Proficiencies + Offline PWA + Cloud DB
+(() => {
+    const D = window.AA_DATA;
+    const Cloud = window.AA_CLOUD;
+    const STORAGE_KEY = "aa_idle_web_v6_save";
+
+    const view = {
+        tab: "profs", // "profs", "folio", "land", "bag", "char", "forge", "combat", "quests", "shop", "leaderboard"
+        activeProf: "handicrafts",
+        selectedRecipe: "hc_rod_novice",
+        search: "",
+        onlyCraftable: false,
+        collapsed: {},
+        repeatQty: 1,
+        // Forge / Bag / Leaderboard
+        selectedSlot: "weapon",
+        forgeMode: "regrade",
+        selectedCharm: "none",
+        selectedGemTier: 1,
+        useAnchor: false,
+        bagFilter: "all",
+        selectedBagItem: "workers_comp",
+        selectedSeed: "crop_azalea",
+        showSkillMgr: false,
+        prestigeConfirm: false,
+        resetConfirm: false,
+        leaderboard: [],
+        lbLoading: false,
+        lbMsg: "",
+        lastNote: "Pick an activity from a proficiency page.",
+        ccDraft: { name: "", classKey: "darkrunner", armorSet: "leather", kitId: "fishing" },
+    };
+
+    const ROD_ORDER = ["rod_basic", "rod_novice", "rod_veteran", "rod_expert", "rod_master", "rod_ultimate"];
+
+    function defaultState() {
+        const gear = {};
+        D.GEAR_SLOTS.forEach((s) => { gear[s.key] = { tier: 1, grade: 1, temper: 0, gems: [], frost: 0 }; });
+        const prof = {};
+        D.PROFICIENCIES.forEach((p) => { prof[p.id] = 0; });
+        return {
+            playerName: "Adventurer",
+            characterCreated: false,
+            starterKit: "fishing",
+            level: 1,
+            charXp: 0,
+            gold: 40,
+            gilda: 2,
+            honor: 100,
+            labor: 2500,
+            armorSet: "leather",
+            classKey: "darkrunner",
+            classPicked: false,
+            prestige: 0,
+            relics: {},
+            prof,
+            land: { tier: 1, plots: [null, null] },
+            event: { id: null, remaining: 0, cooldown: 95 },
+            equippedFood: "food_carp",
+            combat: { hp: 350, enemyHp: 0, enemyMaxHp: 0, atkTimer: 0 },
+            gear,
+            upgrades: { patron: 0, fishing_boat: 0, hauler: 0, dawndrop: 0 },
+            items: {
+                workers_comp: 1,
+                scroll: 3,
+                yellow_charm: 1,
+                temper: 2,
+                lunagem: 1,
+                food_carp: 4,
+                grain: 4,
+            },
+            claimedQuests: {},
+            stats: { iron_mined: 0, ingots: 0, cooked: 0, bosses: 0, totalGold: 0 },
+            active: null, // { mode: "recipe", id, remaining: N } or { mode: "boss", id }
+            progress: 0,
+            lastSavedAt: Date.now(),
+        };
+    }
+
+    let state = defaultState();
+
+    function mergeState(saved) {
+        const def = defaultState();
+        if (!saved || typeof saved !== "object") return def;
+        const out = { ...def, ...saved };
+        out.prof = { ...def.prof, ...(saved.prof || {}) };
+        out.upgrades = { ...def.upgrades, ...(saved.upgrades || {}) };
+        out.items = { ...(saved.items || {}) };
+        out.stats = { ...def.stats, ...(saved.stats || {}) };
+        out.relics = { ...(saved.relics || {}) };
+        out.event = { ...def.event, ...(saved.event || {}) };
+        out.combat = { ...def.combat, ...(saved.combat || {}) };
+        out.claimedQuests = { ...(saved.claimedQuests || {}) };
+        if (saved.characterCreated === undefined) {
+            out.characterCreated = Boolean(saved.level > 1 || saved.gold !== 40 || saved.classPicked);
+        }
+        // Ensure Land plots array matches owned land tier
+        const lTier = Math.max(1, Math.min(4, Number(saved.land && saved.land.tier) || 1));
+        const maxPlots = (D.LAND_TIERS[lTier] && D.LAND_TIERS[lTier].plots) || 2;
+        const oldPlots = (saved.land && Array.isArray(saved.land.plots)) ? saved.land.plots : [];
+        out.land = { tier: lTier, plots: Array.from({ length: maxPlots }, (_, i) => oldPlots[i] || null) };
+        out.gear = {};
+        D.GEAR_SLOTS.forEach((s) => {
+            const g = (saved.gear && saved.gear[s.key]) || {};
+            out.gear[s.key] = {
+                tier: Number(g.tier) || 1,
+                grade: Number(g.grade) || 1,
+                temper: Number(g.temper) || 0,
+                gems: Array.isArray(g.gems) ? g.gems : [],
+                frost: Number(g.frost) || 0,
+            };
+        });
+        return out;
+    }
+
+    function saveLocal() {
+        state.lastSavedAt = Date.now();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+
+    function loadLocal() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) state = mergeState(JSON.parse(raw));
+        } catch (_) { state = defaultState(); }
+    }
+
+    const logEntries = ["Welcome to ArcheAge Idle — Folio Edition!"];
+    function notify(msg) {
+        view.lastNote = msg;
+        const el = document.getElementById("task-sub");
+        if (el) el.textContent = msg;
+        if (msg && msg !== logEntries[0]) {
+            logEntries.unshift(msg);
+            if (logEntries.length > 10) logEntries.pop();
+            const sl = document.getElementById("side-log");
+            if (sl) sl.innerHTML = logEntries.map((t) => `<div class="side-log-row">${t}</div>`).join("");
+        }
+    }
+
+    // ---------- Helpers ----------
+    const itemDef = (id) => D.ITEMS[id] || { name: id, icon: "icons/coinpurse.png", grade: 0, sell: 0, desc: "" };
+    const gradeCol = (g) => (D.GRADES[g] && D.GRADES[g].color) || "#9ea6b3";
+    const gearIcon = (slotKey, tier) => `icons/gear/${slotKey}_${Math.max(1, Math.min(7, Number(tier) || 1))}.png`;
+    const gradeFrame = (g) => `icons/grades/g${Math.max(0, Math.min(10, Number(g) || 0))}.png`;
+    const framedIc = (src, grade, size = 42, extra = "") =>
+        `<span class="aa-ic" style="width:${size}px;height:${size}px"><img class="aa-ic-base" src="${src}" alt="" /><img class="aa-ic-grade" src="${gradeFrame(grade)}" alt="" />${extra}</span>`;
+    const fmtNum = (n) => Math.floor(Number(n) || 0).toLocaleString("en-US");
+    const fmtTimer = (sec) => {
+        const s = Math.max(0, Math.ceil(sec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+        if (m > 0) return `${m}m ${String(r).padStart(2, "0")}s`;
+        return `${r}s`;
+    };
+    const fmtGold = (g) => {
+        const v = Math.max(0, Number(g) || 0);
+        const w = Math.floor(v);
+        const s = Math.floor((v - w) * 100);
+        return `${w.toLocaleString("en-US")}g ${String(s).padStart(2, "0")}s`;
+    };
+    const hasRelic = (id) => !!(state.relics && state.relics[id]);
+    const countRelics = () => Object.values(state.relics || {}).filter(Boolean).length;
+    const getEventDef = () => (state.event && state.event.id && state.event.remaining > 0 ? D.EVENTS.find((e) => e.id === state.event.id) : null);
+    const isEvent = (id) => { const e = getEventDef(); return e && e.id === id; };
+    const getMaxLabor = () => 5000 + (state.upgrades.patron || 0) * 500;
+    const getLaborRegen = () => (2.0 + (state.upgrades.patron || 0) * 0.75) * (hasRelic("nazar") ? 1.2 : 1.0);
+    const getSetBonus = () => D.ARMOR_SETS[state.armorSet] || D.ARMOR_SETS.leather;
+    const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
+    const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
+    const getPrestigeXpMul = () => 1 + (state.prestige || 0) * 0.25;
+    const getPrestigeLuckAdd = () => (state.prestige || 0) * 0.05;
+
+    function getProfRank(profId) {
+        const val = state.prof[profId] || 0;
+        let rank = D.PROF_RANKS[0];
+        for (const r of D.PROF_RANKS) { if (val >= r.min) rank = r; }
+        return rank;
+    }
+
+    function hasRequiredTool(toolId) {
+        if (!toolId) return true;
+        const rodIdx = ROD_ORDER.indexOf(toolId);
+        if (rodIdx >= 0) {
+            // Owning that rod OR any higher-tier rod satisfies the requirement!
+            for (let i = rodIdx; i < ROD_ORDER.length; i++) {
+                if ((state.items[ROD_ORDER[i]] || 0) > 0) return true;
+            }
+            return false;
+        }
+        return (state.items[toolId] || 0) > 0;
+    }
+
+    function getRecipeLabor(rec) {
+        const rk = getProfRank(rec.prof);
+        return Math.max(3, Math.round(rec.labor * (1 - rk.laborRed / 100)));
+    }
+
+    function getRecipeSec(rec) {
+        const rk = getProfRank(rec.prof);
+        let sec = rec.sec * (1 - rk.timeRed / 100) * (getClassBonus().timeMul || 1.0);
+        if (rec.prof === "mining") {
+            if ((state.items.pickaxe_2 || 0) > 0) sec *= 0.70;
+            else if ((state.items.pickaxe_1 || 0) > 0) sec *= 0.85;
+        } else if (rec.prof === "logging") {
+            if ((state.items.axe_2 || 0) > 0) sec *= 0.70;
+            else if ((state.items.axe_1 || 0) > 0) sec *= 0.85;
+        } else if (rec.prof === "fishing") {
+            sec *= Math.pow(0.93, state.upgrades.fishing_boat || 0);
+            if ((state.items.rod_ultimate || 0) > 0) sec *= 0.75;
+        } else if (rec.prof === "commerce") {
+            sec *= Math.pow(0.93, state.upgrades.hauler || 0);
+        } else {
+            sec *= Math.pow(0.94, state.upgrades.dawndrop || 0);
+        }
+        return Math.max(0.8, sec);
+    }
+
+    function getMaxCraftable(rec) {
+        if ((state.prof[rec.prof] || 0) < (rec.reqProf || 0)) return 0;
+        if (!hasRequiredTool(rec.reqTool)) return 0;
+        let maxN = Math.floor(state.labor / getRecipeLabor(rec));
+        if (rec.mats) {
+            for (const m of rec.mats) {
+                maxN = Math.min(maxN, Math.floor((state.items[m.id] || 0) / m.qty));
+            }
+        }
+        return Math.max(0, maxN);
+    }
+
+    function findProducerRecipe(itemId) {
+        const landCrop = D.LAND_CROPS.find((c) => c.outId === itemId);
+        if (landCrop) return { id: landCrop.id, prof: "land", name: landCrop.name, isLand: true };
+        return D.RECIPES.find((r) => r.outId === itemId || (r.bonusOut && r.bonusOut.id === itemId) || r.rareMat === itemId);
+    }
+
+    function addCharXp(amount) {
+        const needed = () => Math.floor(250 * Math.pow(1.22, state.level - 1));
+        state.charXp = (state.charXp || 0) + amount;
+        while (state.charXp >= needed() && state.level < 55) {
+            state.charXp -= needed();
+            state.level += 1;
+            notify(`LEVEL UP! Reached Character Lv.${state.level}!`);
+        }
+    }
+
+    function getSlotGS(key) {
+        const sDef = D.GEAR_SLOTS.find((s) => s.key === key);
+        const g = state.gear[key];
+        if (!sDef || !g) return 0;
+        const gr = D.GRADES[g.grade] || D.GRADES[0];
+        const tr = D.GEAR_TIERS[g.tier] || D.GEAR_TIERS[1];
+        const fr = D.LUNAFROSTS[g.frost || 0] || D.LUNAFROSTS[0];
+        const gemGS = (g.gems || []).reduce((acc, t) => acc + ((D.GEM_TIERS[t] && D.GEM_TIERS[t].gs) || 45), 0);
+        return Math.round(gr.gs * tr.gsMul * sDef.gsMul) + (g.temper || 0) * D.TEMPER_GS + gemGS + (fr.gs || 0);
+    }
+    const getTotalGS = () => D.GEAR_SLOTS.reduce((acc, s) => acc + getSlotGS(s.key), 0);
+    const getHighestGrade = () => Math.max(...D.GEAR_SLOTS.map((s) => (state.gear[s.key] && state.gear[s.key].grade) || 0));
+    const getHighestTier = () => Math.max(...D.GEAR_SLOTS.map((s) => (state.gear[s.key] && state.gear[s.key].tier) || 1));
+
+    function getCombatStats() {
+        const gs = getTotalGS();
+        const setB = getSetBonus(), clsB = getClassBonus();
+        const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul);
+        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (hasRelic("kraken") ? 1.25 : 1));
+        const dr = Math.min(0.60, gs / 38000 + setB.drAdd);
+        return { maxHp, dps, dr };
+    }
+
+    const getUpgradeCost = (u) => Math.round(u.base * Math.pow(u.mul, state.upgrades[u.id] || 0));
+    const getTemperRate = (cur) => (cur >= D.MAX_TEMPER ? 0 : cur < 5 ? 0.90 : cur < 10 ? 0.70 : cur < 15 ? 0.45 : 0.25);
+
+    function getRegradeOdds(gradeIdx) {
+        const gr = D.GRADES[gradeIdx] || D.GRADES[0];
+        const mult = view.selectedCharm === "yellow_charm" ? 1.5 : view.selectedCharm === "red_charm" ? 2.0 : 1.0;
+        const add = (hasRelic("morpheus") ? 0.10 : 0) + (isEvent("regrade_event") ? 0.15 : 0) + getPrestigeLuckAdd();
+        const succ = Math.min(1, gr.rate * mult + (gr.rate > 0 ? add : 0));
+        const great = Math.min(succ * 0.45, gr.great * mult);
+        return { succ, great, canBrk: gr.brk && !view.useAnchor, canDown: gr.down && !view.useAnchor };
+    }
+
+    function getQuestProgress(q) {
+        if (q.check === "iron_mined") return state.stats.iron_mined || 0;
+        if (q.check === "ingots") return state.stats.ingots || 0;
+        if (q.check === "rod_novice") return hasRequiredTool("rod_novice") ? 1 : 0;
+        if (q.check === "rod_vet") return hasRequiredTool("rod_veteran") ? 1 : 0;
+        if (q.check === "rod_master") return hasRequiredTool("rod_master") ? 1 : 0;
+        if (q.check === "cooked") return state.stats.cooked || 0;
+        if (q.check === "bosses") return state.stats.bosses || 0;
+        if (q.check === "maxTier") return getHighestTier();
+        if (q.check === "maxGrade") return getHighestGrade();
+        if (q.check === "endgame") return (getHighestGrade() >= 10 || countRelics() >= 3) ? 1 : 0;
+        return 0;
+    }
+
+    // ---------- Core Recipe & Combat Execution ----------
+    function completeRecipe(rec, silent) {
+        if ((state.prof[rec.prof] || 0) < (rec.reqProf || 0)) return false;
+        if (!hasRequiredTool(rec.reqTool)) return false;
+        const lCost = getRecipeLabor(rec);
+        if (state.labor < lCost) return false;
+        if (rec.mats) {
+            for (const m of rec.mats) {
+                if ((state.items[m.id] || 0) < m.qty) return false;
+            }
+            for (const m of rec.mats) state.items[m.id] -= m.qty;
+        }
+        state.labor -= lCost;
+
+        const setB = getSetBonus(), clsB = getClassBonus();
+        const rk = getProfRank(rec.prof);
+        let msgParts = [];
+
+        if (rec.outId) {
+            const evMul = (rec.prof === "fishing" && isEvent("sunfish_frenzy")) ? 2 : 1;
+            const qty = (rec.outQty || 1) * evMul;
+            state.items[rec.outId] = (state.items[rec.outId] || 0) + qty;
+            msgParts.push(`+${qty} ${itemDef(rec.outId).name}`);
+            if (rec.outId === "iron_ore") state.stats.iron_mined = (state.stats.iron_mined || 0) + qty;
+            if (rec.outId === "iron_ingot") state.stats.ingots = (state.stats.ingots || 0) + qty;
+            if (rec.prof === "cooking") state.stats.cooked = (state.stats.cooked || 0) + qty;
+        }
+        if (rec.bonusOut) {
+            state.items[rec.bonusOut.id] = (state.items[rec.bonusOut.id] || 0) + rec.bonusOut.qty;
+            msgParts.push(`+${rec.bonusOut.qty} ${itemDef(rec.bonusOut.id).name}`);
+        }
+        if (rec.rareMat && Math.random() < (rec.rareChance || 0) * clsB.dropMul) {
+            state.items[rec.rareMat] = (state.items[rec.rareMat] || 0) + 1;
+            msgParts.push(`[RARE: ${itemDef(rec.rareMat).name}!]`);
+        }
+        if (rec.scrollChance && Math.random() < rec.scrollChance * clsB.dropMul) {
+            state.items.scroll = (state.items.scroll || 0) + 1;
+            msgParts.push("+1 Scroll");
+        }
+        if (rec.gemChance && Math.random() < rec.gemChance * clsB.dropMul) {
+            state.items.lunagem = (state.items.lunagem || 0) + 1;
+            msgParts.push("+1 T1 Gem");
+        }
+
+        let goldGain = 0;
+        if ((rec.goldMax || 0) > 0) {
+            let gMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul();
+            if (rec.prof === "fishing") gMul *= (1 + (state.upgrades.fishing_boat || 0) * 0.1) * (hasRelic("leviathan") ? 1.4 : 1) * (isEvent("sunfish_frenzy") ? 2 : 1);
+            if (rec.prof === "commerce") gMul *= (1 + (state.upgrades.hauler || 0) * 0.15) * (hasRelic("reddragon") ? 1.3 : 1) * (isEvent("trade_boom") ? 1.4 : 1);
+            if (rec.prof === "larceny" && isEvent("war_auroria")) gMul *= 1.5;
+            goldGain = (rec.goldMin + Math.random() * (rec.goldMax - rec.goldMin)) * gMul;
+            state.gold += goldGain;
+            state.stats.totalGold = (state.stats.totalGold || 0) + goldGain;
+            msgParts.push(`+${fmtGold(goldGain)}`);
+        }
+        if (rec.gilda > 0) { state.gilda += rec.gilda; msgParts.push(`+${rec.gilda} Gilda`); }
+
+        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
+        // Authentic ArcheAge rule: 1 Labor spent = 1 base Proficiency (+25% bonus for multi-material crafts!)
+        const baseProf = Math.max(4, Math.round(rec.labor * (rec.mats && rec.mats.length > 0 ? 1.25 : 1.0)));
+        const profGain = Math.round(baseProf * xpMul);
+        state.prof[rec.prof] = Math.min(D.MAX_PROF, (state.prof[rec.prof] || 0) + profGain);
+        addCharXp(Math.round(baseProf * 1.1));
+
+        if (!silent) notify(`${rec.name}: ${msgParts.join("  •  ")} (+${profGain} ${rec.prof})`);
+        return true;
+    }
+
+    function tryAutoEat(maxHp, silent) {
+        if (state.combat.hp >= maxHp * 0.45) return false;
+        let fId = state.equippedFood || "food_carp";
+        if ((state.items[fId] || 0) <= 0) {
+            for (let i = D.FOODS.length - 1; i >= 0; i--) {
+                if ((state.items[D.FOODS[i].id] || 0) > 0) { fId = D.FOODS[i].id; state.equippedFood = fId; break; }
+            }
+        }
+        if ((state.items[fId] || 0) <= 0) return false;
+        const fDef = D.FOODS.find((f) => f.id === fId) || D.FOODS[0];
+        state.items[fId] -= 1;
+        const healAmt = Math.round(fDef.heal * (getClassBonus().healMul || 1.0));
+        state.combat.hp = Math.min(maxHp, state.combat.hp + healAmt);
+        if (!silent) notify(`Auto-Eat: ${fDef.name} (+${healAmt} HP, ${state.items[fId]} left)`);
+        return true;
+    }
+
+    function awardBossKill(def, silent) {
+        const setB = getSetBonus(), clsB = getClassBonus();
+        const goldMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1);
+        const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
+        const h = Math.round(def.honor * clsB.honorMul);
+        state.gold += g; state.honor += h; state.gilda += def.gilda;
+        state.stats.bosses = (state.stats.bosses || 0) + 1;
+        state.stats.totalGold = (state.stats.totalGold || 0) + g;
+        addCharXp(Math.round(def.hp * 0.15));
+        let extra = "";
+        if (Math.random() < def.dropScroll * clsB.dropMul) { state.items.scroll = (state.items.scroll || 0) + 1; extra += " +1 Scroll"; }
+        if (Math.random() < def.dropTemper * clsB.dropMul) { state.items.temper = (state.items.temper || 0) + 1; extra += " +1 Temper"; }
+        if (def.relicName && !hasRelic(def.id) && Math.random() < (def.relicChance || 0.04) * clsB.dropMul) {
+            state.relics[def.id] = true;
+            extra += ` [RELIC: ${def.relicName}!]`;
+        }
+        if (!silent) notify(`Defeated ${def.name}: +${fmtGold(g)}, +${h}H${extra}`);
+        return g;
+    }
+
+    function processOfflineProgress() {
+        const now = Date.now();
+        const elapsed = Math.min(24 * 3600, Math.max(0, (now - (state.lastSavedAt || now)) / 1000));
+        if (elapsed < 30) return;
+
+        const prevLP = state.labor;
+        state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * elapsed);
+        const gainedLP = Math.floor(state.labor - prevLP);
+        let runs = 0;
+
+        if (state.active && state.active.mode === "recipe") {
+            const rec = D.RECIPES.find((r) => r.id === state.active.id);
+            if (rec) {
+                const maxRuns = Math.min(state.active.remaining || 9999, Math.floor(elapsed / getRecipeSec(rec)), 800);
+                for (let i = 0; i < maxRuns; i++) {
+                    if (!completeRecipe(rec, true)) break;
+                    runs++;
+                    if (state.active.remaining > 0) {
+                        state.active.remaining -= 1;
+                        if (state.active.remaining <= 0) { state.active = null; break; }
+                    }
+                }
+            }
+        } else if (state.active && state.active.mode === "boss") {
+            const b = D.BOSSES.find((x) => x.id === state.active.id);
+            if (b) {
+                const { maxHp, dps, dr } = getCombatStats();
+                const killSec = Math.max(2, b.hp / Math.max(1, dps));
+                const maxRuns = Math.min(500, Math.floor(elapsed / killSec));
+                const dmgPerKill = Math.max(1, Math.floor((killSec / 2) * b.atk * (1 - dr)));
+                for (let i = 0; i < maxRuns; i++) {
+                    state.combat.hp -= dmgPerKill;
+                    tryAutoEat(maxHp, true);
+                    if (state.combat.hp <= 0) { state.combat.hp = maxHp; break; }
+                    awardBossKill(b, true);
+                    runs++;
+                }
+            }
+        }
+        const mins = Math.floor(elapsed / 60);
+        const hrs = Math.floor(mins / 60);
+        const tStr = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m`;
+        document.getElementById("offline-summary").textContent = `Away for ${tStr}: +${gainedLP} Labor regenerated, ${runs}x actions completed!`;
+        document.getElementById("offline-modal").classList.remove("hidden");
+        saveLocal();
+    }
+
+    // ---------- Discord Account & Auto Cloud Sync ----------
+    const DISCORD_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>`;
+
+    function escHtml(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function syncCloudNow(toast = false) {
+        if (!state.characterCreated || !Cloud.isLoggedIn()) {
+            renderDiscordHeader();
+            return;
+        }
+        renderDiscordHeader();
+        const res = await Cloud.saveToCloud(state, {
+            gs: getTotalGS(),
+            relics: countRelics(),
+            highestGrade: D.GRADES[getHighestGrade()].name,
+            level: state.level,
+            classKey: state.classKey,
+        });
+        renderDiscordHeader();
+        if (toast) notify(res.ok ? `Synced to Discord Cloud!` : `Cloud Sync skipped (${res.reason}) — saved locally.`);
+    }
+
+    function renderDiscordHeader() {
+        const area = document.getElementById("discord-area");
+        if (!area) return;
+        const user = Cloud.getUser();
+        const st = navigator.onLine ? Cloud.getStatus() : "offline";
+        if (user) {
+            const title = st === "synced" ? "Auto-Synced to Discord Cloud" : st === "syncing" ? "Syncing..." : st === "offline" ? "Offline (saving locally)" : "Connected with Discord";
+            area.innerHTML = `
+                <div class="discord-user" title="${title}">
+                    <span class="sync-dot ${st}"></span>
+                    <img class="discord-avatar" src="${escHtml(user.avatarUrl || "icons/head.png")}" alt="" />
+                    <span style="font-weight:700;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(user.displayName || user.username)}</span>
+                    <button class="discord-logout" id="btn-discord-logout" title="Sign out">✕</button>
+                </div>`;
+        } else {
+            area.innerHTML = `
+                <a class="discord-btn" href="/api/auth/discord" title="Sign in with Discord for automatic Cloud Save & Global Leaderboard">
+                    ${DISCORD_SVG}<span>Login with Discord</span>
+                </a>`;
+        }
+    }
+
+    // ---------- Chrome (Topbar, Event, Taskbar, Native AA Footer) ----------
+    function renderChrome() {
+        const gs = getTotalGS();
+        document.getElementById("lbl-gs").textContent = `GS ${fmtNum(gs)}${state.prestige > 0 ? ` • P${state.prestige}` : ""}`;
+        document.getElementById("lbl-lp-pots").textContent = `+1k LP (${state.items.workers_comp || 0})`;
+
+        // Event Banner
+        const ev = getEventDef();
+        const evBar = document.getElementById("event-banner");
+        if (ev) {
+            evBar.classList.remove("hidden");
+            document.getElementById("event-text").textContent = `LIVE EVENT: ${ev.name} — ${Math.ceil(state.event.remaining)}s left`;
+        } else {
+            evBar.classList.add("hidden");
+        }
+
+        // Running Task Strip
+        const tTitle = document.getElementById("task-title");
+        const tFill = document.getElementById("task-fill");
+        const stopBtn = document.getElementById("btn-stop-task");
+        if (state.active && state.active.mode === "recipe") {
+            const rec = D.RECIPES.find((r) => r.id === state.active.id);
+            if (rec) {
+                const dur = getRecipeSec(rec);
+                const remTxt = state.active.remaining > 0 ? ` (${state.active.remaining} left)` : " (Looping)";
+                tTitle.textContent = `${rec.name}${remTxt} — ${dur.toFixed(1)}s each`;
+                tFill.style.width = `${Math.min(100, (state.progress / dur) * 100)}%`;
+                stopBtn.classList.remove("hidden");
+            }
+        } else if (state.active && state.active.mode === "boss") {
+            const b = D.BOSSES.find((x) => x.id === state.active.id);
+            if (b) {
+                tTitle.textContent = `Combat: ${b.name} (${Math.max(0, Math.floor(state.combat.enemyHp))} / ${b.hp} HP)`;
+                tFill.style.width = `${Math.min(100, Math.max(0, ((b.hp - state.combat.enemyHp) / b.hp) * 100))}%`;
+                stopBtn.classList.remove("hidden");
+            }
+        } else {
+            tTitle.textContent = "No task running";
+            tFill.style.width = "0%";
+            stopBtn.classList.add("hidden");
+        }
+        document.getElementById("task-sub").textContent = view.lastNote;
+
+        // Native AA Footer HUD
+        const xpNeed = Math.floor(250 * Math.pow(1.22, state.level - 1));
+        const xpPct = Math.min(99.99, ((state.charXp || 0) / xpNeed) * 100);
+        const maxL = getMaxLabor();
+        document.getElementById("foot-lv").textContent = `Lv${state.level}`;
+        document.getElementById("foot-xp").textContent = `${xpPct.toFixed(2)}%`;
+        document.getElementById("foot-labor").textContent = `Labor ${fmtNum(state.labor)} / ${fmtNum(maxL)}`;
+        document.getElementById("labor-fill").style.width = `${Math.min(100, (state.labor / maxL) * 100)}%`;
+
+        const gWhole = Math.floor(state.gold);
+        const sWhole = Math.floor((state.gold - gWhole) * 100);
+        const cWhole = Math.floor(((state.gold - gWhole) * 100 - sWhole) * 100);
+        document.getElementById("foot-coins").innerHTML = `
+            <span class="coin-val">${gWhole.toLocaleString("en-US")}</span><img class="coin-ic" src="icons/coin_gold.png" alt="g" />
+            <span class="coin-val">${String(sWhole).padStart(2, "0")}</span><img class="coin-ic" src="icons/coin_silver.png" alt="s" />
+            <span class="coin-val">${String(cWhole).padStart(2, "0")}</span><img class="coin-ic" src="icons/coin_copper.png" alt="c" />`;
+        document.getElementById("foot-curr").innerHTML = `
+            <span><img class="curr-ic" src="icons/gilda_star.png" alt="Gilda" />${state.gilda}</span>
+            <span><img class="curr-ic" src="icons/honor_badge.png" alt="Honor" />${fmtNum(state.honor)}</span>`;
+        renderSidebars();
+        renderDiscordHeader();
+    }
+
+    function renderSidebars() {
+        // Left: Current Unclaimed Quest
+        const qBox = document.getElementById("side-quest");
+        if (qBox) {
+            const nxtQ = D.QUESTS.find((q) => !state.claimedQuests[q.id]);
+            if (nxtQ) {
+                const val = getQuestProgress(nxtQ);
+                const pct = Math.min(100, Math.round((val / nxtQ.target) * 100));
+                const done = val >= nxtQ.target;
+                qBox.innerHTML = `
+                    <div style="font-weight:600;color:${done ? "var(--green)" : "var(--text)"}">${nxtQ.name}</div>
+                    <div class="prof-bar" style="margin:6px 0"><div class="prof-bar-fill" style="width:${pct}%;background:${done ? "var(--green)" : "var(--copper)"}"></div></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                        <span class="muted">${Math.min(val, nxtQ.target)} / ${nxtQ.target}</span>
+                        <span class="gold">+${nxtQ.rewardGold}g</span>
+                    </div>`;
+            } else {
+                qBox.innerHTML = `<div class="green" style="font-weight:700">All 10 Chapters Completed!</div>`;
+            }
+        }
+        // Left: Account Completion
+        const cBox = document.getElementById("side-completion");
+        if (cBox) {
+            const totalItems = Object.keys(D.ITEMS).length;
+            const ownedItems = Object.keys(D.ITEMS).filter((k) => (state.items[k] || 0) > 0).length;
+            const doneQ = Object.values(state.claimedQuests || {}).filter(Boolean).length;
+            const totalProf = D.PROFICIENCIES.reduce((a, p) => a + (state.prof[p.id] || 0), 0);
+            const maxProfAll = D.PROFICIENCIES.length * D.MAX_PROF;
+            const compPct = Math.min(100, Math.round(
+                (ownedItems / totalItems) * 30 + (doneQ / D.QUESTS.length) * 25 +
+                (countRelics() / 6) * 20 + (totalProf / maxProfAll) * 25
+            ));
+            cBox.innerHTML = `
+                <div style="display:flex;justify-content:space-between;font-weight:700"><span>Overall</span><span class="green">${compPct}%</span></div>
+                <div class="prof-bar" style="margin:5px 0 8px"><div class="prof-bar-fill" style="width:${compPct}%;background:var(--gold)"></div></div>
+                <div class="stat-line"><span class="muted">Items Owned</span><span>${ownedItems}/${totalItems}</span></div>
+                <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${countRelics()}/6</span></div>
+                <div class="stat-line"><span class="muted">Boss Kills</span><span class="green">${state.stats.bosses || 0}</span></div>
+                <div class="stat-line"><span class="muted">Land Ready</span><span class="gold">${(state.land.plots || []).filter((pl) => { if (!pl) return false; const c = D.LAND_CROPS.find((x) => x.id === pl.cropId); return c && (Date.now() - pl.plantedAt) / 1000 >= c.sec; }).length} / ${(state.land.plots || []).length}</span></div>`;
+        }
+        // Right: Event Countdown
+        const evT = document.getElementById("side-event-timer");
+        if (evT) {
+            const ev = getEventDef();
+            evT.textContent = ev
+                ? `LIVE: ${ev.name} (${Math.ceil(state.event.remaining)}s)`
+                : `Next Server Event in ${Math.max(0, Math.ceil(state.event.cooldown || 0))}s`;
+        }
+    }
+
+    // ---------- Page Renderers ----------
+    function renderProfsHub() {
+        const cards = D.PROFICIENCIES.map((p) => {
+            const val = state.prof[p.id] || 0;
+            const rk = getProfRank(p.id);
+            const pct = Math.min(100, ((val - rk.min) / Math.max(1, rk.next - rk.min)) * 100);
+            return `<div class="prof-card" data-act="open-prof" data-id="${p.id}">
+                <img class="prof-ic" src="${p.icon}" alt="${p.name}" />
+                <div style="flex:1;min-width:0">
+                    <div style="display:flex;justify-content:space-between;align-items:baseline">
+                        <span style="font-weight:700;font-size:14px">${p.name}</span>
+                        <span class="gold" style="font-size:11.5px">${rk.name}</span>
+                    </div>
+                    <div class="prof-bar"><div class="prof-bar-fill" style="width:${pct}%"></div></div>
+                    <div class="muted" style="font-size:11px">${fmtNum(val)} / ${fmtNum(rk.next)} • ${p.role}</div>
+                </div>
+            </div>`;
+        }).join("");
+
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div>
+                    <div style="font-size:16px;font-weight:700">Proficiencies Folio</div>
+                    <div class="muted">Click any proficiency to gather, process, or craft interconnected tiers (e.g. Mining → Metalwork → Handicrafts → Fishing Rods!)</div>
+                </div>
+            </div>
+            <div class="prof-grid">${cards}</div>`;
+    }
+
+    function renderFolio() {
+        const pDef = D.PROFICIENCIES.find((p) => p.id === view.activeProf) || D.PROFICIENCIES[0];
+        const pVal = state.prof[pDef.id] || 0;
+        const rk = getProfRank(pDef.id);
+        const pct = Math.min(100, ((pVal - rk.min) / Math.max(1, rk.next - rk.min)) * 100);
+
+        const allRecs = D.RECIPES.filter((r) => r.prof === pDef.id);
+        const filtered = allRecs.filter((r) => {
+            if (view.search && !r.name.toLowerCase().includes(view.search.toLowerCase())) return false;
+            if (view.onlyCraftable && getMaxCraftable(r) <= 0) return false;
+            return true;
+        });
+
+        let sel = allRecs.find((r) => r.id === view.selectedRecipe) || filtered[0] || allRecs[0];
+        if (sel) view.selectedRecipe = sel.id;
+
+        // Group recipes
+        const groups = [];
+        const gMap = {};
+        filtered.forEach((r) => {
+            const g = r.group || "General";
+            if (!gMap[g]) { gMap[g] = []; groups.push(g); }
+            gMap[g].push(r);
+        });
+
+        const treeHtml = groups.map((gName) => {
+            const isCol = !!view.collapsed[`${pDef.id}:${gName}`];
+            const rowsHtml = isCol ? "" : gMap[gName].map((r) => {
+                const out = r.outId ? itemDef(r.outId) : { icon: pDef.icon, grade: 1 };
+                const locked = pVal < (r.reqProf || 0) || !hasRequiredTool(r.reqTool);
+                return `<div class="tree-row ${r.id === sel.id ? "selected" : ""} ${locked ? "locked" : ""}" data-act="sel-recipe" data-id="${r.id}">
+                    ${framedIc(out.icon, out.grade, 26)}
+                    <span>${r.name}</span>
+                </div>`;
+            }).join("");
+            return `<div class="tree-group" data-act="toggle-group" data-id="${pDef.id}:${gName}">${isCol ? "▸" : "▼"} ${gName}</div>${rowsHtml}`;
+        }).join("");
+
+        // Right Inspector (EXACTLY like SheoixAge!)
+        let inspHtml = `<div class="muted">Select a recipe on the left.</div>`;
+        if (sel) {
+            const out = sel.outId ? itemDef(sel.outId) : { name: sel.name, icon: pDef.icon, grade: 2, desc: sel.station };
+            const lCost = getRecipeLabor(sel);
+            const sec = getRecipeSec(sel);
+            const maxMake = getMaxCraftable(sel);
+            const hasProf = pVal >= (sel.reqProf || 0);
+            const hasTool = hasRequiredTool(sel.reqTool);
+
+            // 5 Higher Tier Crafts slots
+            const nextSlots = [0, 1, 2, 3, 4].map((i) => {
+                const nid = sel.nextIds && sel.nextIds[i];
+                const nr = nid ? D.RECIPES.find((x) => x.id === nid) : null;
+                if (!nr) return `<div class="item-slot"></div>`;
+                const nOut = nr.outId ? itemDef(nr.outId) : { icon: pDef.icon, grade: 2, name: nr.name };
+                return `<div class="item-slot clickable" style="border:none" data-act="jump-recipe" data-id="${nr.id}" title="Upgrade to: ${nr.name}">
+                    ${framedIc(nOut.icon, nOut.grade, 48)}
+                </div>`;
+            }).join("");
+
+            // 10 Material slots (2 rows of 5) — CLICKABLE to jump straight to producer recipe!!
+            const matSlots = Array.from({ length: 10 }, (_, i) => {
+                const m = sel.mats && sel.mats[i];
+                if (!m) return `<div class="item-slot"></div>`;
+                const mDef = itemDef(m.id);
+                const have = state.items[m.id] || 0;
+                const ok = have >= m.qty;
+                const prod = findProducerRecipe(m.id);
+                return `<div class="item-slot ${prod ? "clickable" : ""}" style="border:none" ${prod ? `data-act="jump-recipe" data-id="${prod.id}"` : ""} title="${mDef.name} (${have}/${m.qty})${prod ? ` — Click to go to ${prod.prof}: ${prod.name}` : ""}">
+                    ${framedIc(mDef.icon, mDef.grade, 48, `<span class="slot-qty ${ok ? "ok" : "miss"}">${have}/${m.qty}</span>`)}
+                </div>`;
+            }).join("");
+
+            // Tool requirement line (clickable to jump to Handicrafts!)
+            let toolHtml = `<div class="muted">${sel.station || ""}</div>`;
+            if (sel.reqTool) {
+                const tDef = itemDef(sel.reqTool);
+                const prod = findProducerRecipe(sel.reqTool);
+                toolHtml = `<div class="${hasTool ? "green" : "red"}" ${!hasTool && prod ? `style="cursor:pointer;text-decoration:underline" data-act="jump-recipe" data-id="${prod.id}"` : ""}>
+                    ${hasTool ? "✓" : "✗"} Requires: ${tDef.name}${!hasTool && prod ? " (Click to Craft!)" : ""}
+                </div>`;
+            }
+
+            const isGather = !sel.mats || sel.mats.length === 0;
+            inspHtml = `
+                <div class="insp-sec-title">Higher Tier Crafts</div>
+                <div class="slot-row-5">${nextSlots}</div>
+
+                <div class="insp-sec-title">${isGather ? "Activity Output" : "Craftable Item"}</div>
+                <div class="craft-item-box">
+                    ${framedIc(out.icon, out.grade, 48)}
+                    <div>
+                        <div class="craft-item-name" style="color:${gradeCol(out.grade)}">${sel.name}</div>
+                        <div class="craft-req">
+                            <div class="${state.labor >= lCost ? "green" : "red"}">Req. Labor: ${lCost}</div>
+                            <div class="${hasProf ? "green" : "red"}">${pDef.name} ${fmtNum(pVal)} / ${fmtNum(sel.reqProf || 0)}</div>
+                            ${toolHtml}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="insp-sec-title">Materials <span class="muted" style="font-weight:400">(click any material to jump to its source!)</span></div>
+                <div class="slot-row-5">${matSlots.slice(0, matSlots.length)}</div>
+
+                <div class="repeat-row">
+                    <span class="muted">Repeat</span>
+                    <input class="aa-input" id="inp-repeat" type="number" min="1" max="999" value="${view.repeatQty}" />
+                    <button class="btn btn-xs" data-act="set-rep" data-id="1">1</button>
+                    <button class="btn btn-xs" data-act="set-rep" data-id="10">10</button>
+                    <button class="btn btn-xs" data-act="set-rep" data-id="max">Max</button>
+                    <button class="btn btn-xs" data-act="set-rep" data-id="0" title="Run continuously">∞</button>
+                </div>
+
+                <button class="btn btn-copper craft-cta" data-act="start-recipe" data-id="${sel.id}" ${maxMake > 0 ? "" : "disabled"}>
+                    ${isGather ? "Start Gathering" : "Craft"}
+                </button>
+                <div class="craft-foot">You can make ${maxMake} &nbsp;|&nbsp; ${sec.toFixed(1)}s each &nbsp;|&nbsp; +${Math.max(4, Math.round(sel.labor * (sel.mats && sel.mats.length > 0 ? 1.25 : 1.0)))} Prof</div>`;
+        }
+
+        return `
+            <div class="folio-hdr">
+                <div class="folio-hdr-left">
+                    <button class="back-btn" data-act="back-profs" title="Back to all Proficiencies">←</button>
+                    <img class="prof-ic" src="${pDef.icon}" alt="" />
+                    <div>
+                        <div style="font-size:15px;font-weight:700">${pDef.name}</div>
+                        <div class="muted">${fmtNum(pVal)} / ${fmtNum(rk.next)}</div>
+                        <div class="folio-xp-bar"><div class="folio-xp-fill" style="width:${pct}%"></div></div>
+                    </div>
+                </div>
+                <div class="folio-rank">
+                    <div class="folio-rank-name">🛡️ ${rk.name}</div>
+                    <div class="folio-rank-bon">-${rk.laborRed}% Labor &nbsp; -${rk.timeRed}% Time &nbsp; +${rk.expAdd}% EXP</div>
+                </div>
+            </div>
+
+            <div class="folio-split">
+                <div>
+                    <div class="folio-search">
+                        <input class="aa-input" id="inp-search" value="${view.search}" placeholder="Search recipes..." />
+                        <button class="btn btn-xs ${view.onlyCraftable ? "btn-sel" : ""}" data-act="toggle-craftable">${view.onlyCraftable ? "Craftable" : "All"}</button>
+                    </div>
+                    <div class="recipe-tree">${treeHtml || '<div class="muted" style="padding:10px">No matching recipes.</div>'}</div>
+                    <div class="muted" style="margin-top:8px">${filtered.length} recipes</div>
+                </div>
+                <div>${inspHtml}</div>
+            </div>`;
+    }
+
+    function renderBag() {
+        const keys = Object.keys(D.ITEMS).filter((k) => {
+            const c = D.ITEMS[k].cat;
+            if (view.bagFilter === "tools") return c === "tool";
+            if (view.bagFilter === "mats") return c === "mat" || c === "proc";
+            if (view.bagFilter === "food") return c === "raw" || c === "food";
+            if (view.bagFilter === "forge") return c === "forge" || c === "supply";
+            return true;
+        });
+
+        const cells = keys.map((id) => {
+            const it = itemDef(id);
+            const qty = state.items[id] || 0;
+            return `<div class="bag-cell ${id === view.selectedBagItem ? "sel" : ""} ${qty <= 0 ? "empty" : ""}" style="border-color:${id === view.selectedBagItem ? "var(--copper)" : "transparent"};padding:2px" data-act="sel-bag" data-id="${id}" title="${it.name}">
+                ${framedIc(it.icon, it.grade, 42, `<span class="slot-qty ok">${qty}</span>`)}
+            </div>`;
+        }).join("");
+
+        const sel = itemDef(view.selectedBagItem);
+        const qty = state.items[view.selectedBagItem] || 0;
+        const prod = findProducerRecipe(view.selectedBagItem);
+
+        const relics = D.BOSSES.filter((b) => b.relicName).map((b) => {
+            const owned = hasRelic(b.id);
+            return `<div class="relic-cell ${owned ? "owned" : ""}">
+                <div class="${owned ? "gold" : "muted"}" style="font-weight:700">${owned ? b.relicName : "???"}</div>
+                <div class="${owned ? "green" : "muted"}">${owned ? b.relicBonus : b.name}</div>
+            </div>`;
+        }).join("");
+
+        return `
+            <div class="split-2">
+                <div class="box">
+                    <div class="sub-tabs">
+                        ${[["all", "All"], ["tools", "Rods & Tools"], ["mats", "Materials"], ["food", "Fish & Food"], ["forge", "Forge"]].map(([k, t]) => `<button class="btn btn-xs ${view.bagFilter === k ? "btn-sel" : ""}" data-act="bag-filter" data-id="${k}">${t}</button>`).join("")}
+                    </div>
+                    <div class="bag-grid">${cells}</div>
+                </div>
+                <div class="box bag-insp">
+                    <div class="craft-item-box">
+                        <img class="craft-item-ic" src="${sel.icon}" style="border-color:${gradeCol(sel.grade)}" alt="" />
+                        <div>
+                            <div class="craft-item-name" style="color:${gradeCol(sel.grade)}">${sel.name}</div>
+                            <div class="muted">In Bag: <b style="color:#fff">${qty}</b> • Sell: <span class="gold">${sel.sell > 0 ? fmtGold(sel.sell) : "N/A"}</span></div>
+                        </div>
+                    </div>
+                    <p class="muted bag-desc">${sel.desc}</p>
+                    <div style="display:flex;flex-direction:column;gap:7px">
+                        ${sel.cat === "food" ? `<button class="btn btn-green" data-act="equip-food" data-id="${view.selectedBagItem}">${state.equippedFood === view.selectedBagItem ? "Equipped (Auto-Eat)" : "Equip for Auto-Eat"}</button>` : ""}
+                        ${prod ? `<button class="btn btn-purple" data-act="jump-recipe" data-id="${prod.id}">Go to Source (${prod.prof}: ${prod.name})</button>` : ""}
+                        ${sel.sell > 0 ? `<button class="btn" data-act="sell-item" data-id="${view.selectedBagItem}" data-qty="1" ${qty > 0 ? "" : "disabled"}>Sell 1 (+${fmtGold(sel.sell)})</button>` : ""}
+                        ${sel.sell > 0 ? `<button class="btn btn-copper" data-act="sell-item" data-id="${view.selectedBagItem}" data-qty="${qty}" ${qty > 0 ? "" : "disabled"}>Sell All (+${fmtGold(sel.sell * qty)})</button>` : ""}
+                    </div>
+                </div>
+            </div>
+            <div class="box" style="margin-top:12px;border-color:var(--purple)">
+                <div class="purple" style="font-weight:700;font-size:13px">World Boss Relics (${countRelics()}/6) — Permanent Account Bonuses</div>
+                <div class="relic-grid">${relics}</div>
+            </div>`;
+    }
+
+    function renderForge() {
+        const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot) || D.GEAR_SLOTS[0];
+        const g = state.gear[sDef.key];
+        const gr = D.GRADES[g.grade];
+        const tr = D.GEAR_TIERS[g.tier];
+
+        const left = D.GEAR_SLOTS.map((sl) => {
+            const sg = state.gear[sl.key];
+            const sgr = D.GRADES[sg.grade];
+            const str = D.GEAR_TIERS[sg.tier];
+            return `<div class="item-row ${sl.key === view.selectedSlot ? "active" : ""}" style="cursor:pointer" data-act="sel-slot" data-id="${sl.key}" data-tt-gear="${sl.key}">
+                <div class="item-row-l">
+                    ${framedIc(gearIcon(sl.key, sg.tier), sg.grade, 36)}
+                    <div>
+                        <div style="font-weight:700;color:${sgr.color};font-size:13px">${str.name} ${sl.label}</div>
+                        <div class="muted">[${sgr.name}] +${sg.temper} • ${(sg.gems || []).length}/6G • ${getSlotGS(sl.key)} GS</div>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+
+        let body = "";
+        if (view.forgeMode === "regrade") {
+            const nxt = D.GRADES[g.grade + 1];
+            const odds = getRegradeOdds(g.grade);
+            body = `
+                <div style="display:flex;justify-content:center;gap:36px;margin:10px 0">
+                    <div style="text-align:center">${framedIc(gearIcon(sDef.key, g.tier), g.grade, 50)}<div class="muted" style="margin-top:4px">${tr.name} ${sDef.label}</div></div>
+                    <div style="text-align:center">${framedIc("icons/scroll.png", 2, 50)}<div class="gold" style="margin-top:4px">Scrolls: ${state.items.scroll || 0}</div></div>
+                </div>
+                <div style="text-align:center;margin-bottom:10px">
+                    <div class="gold" style="font-weight:700">[${gr.name}] → [${nxt ? nxt.name : "MAX MYTHIC"}]</div>
+                    <div>Success: <b>${(odds.succ * 100).toFixed(1)}%</b> &nbsp;|&nbsp; Great (+2): <b>${(odds.great * 100).toFixed(1)}%</b></div>
+                    <div class="${odds.canBrk ? "red" : "muted"}" style="font-size:12px">${odds.canBrk ? "WARNING: Failing at Celestial+ crystallizes to [Arcane]!" : odds.canDown ? "Downgrades by 1 on fail." : "Safe Zone."}</div>
+                </div>
+                <div class="sub-tabs" style="justify-content:center">
+                    <button class="btn btn-xs ${view.selectedCharm === "none" ? "btn-sel" : ""}" data-act="charm" data-id="none">No Charm</button>
+                    <button class="btn btn-xs ${view.selectedCharm === "yellow_charm" ? "btn-sel" : ""}" data-act="charm" data-id="yellow_charm">Yellow 1.5x (${state.items.yellow_charm || 0})</button>
+                    <button class="btn btn-xs ${view.selectedCharm === "red_charm" ? "btn-sel" : ""}" data-act="charm" data-id="red_charm">Red 2.0x (${state.items.red_charm || 0})</button>
+                    <button class="btn btn-xs ${view.useAnchor ? "btn-green" : ""}" data-act="toggle-anchor">Anchor: ${view.useAnchor ? "ON" : "OFF"} (${state.items.anchor || 0})</button>
+                </div>
+                <div class="sub-tabs" style="justify-content:center">
+                    <button class="btn btn-copper" data-act="regrade">Regrade (${fmtGold(gr.cost)})</button>
+                    <button class="btn" data-act="auto-regrade" data-id="5">Auto → Unique</button>
+                    <button class="btn" data-act="auto-regrade" data-id="6">Auto → Cel</button>
+                </div>`;
+        } else if (view.forgeMode === "gem") {
+            const gt = D.GEM_TIERS[view.selectedGemTier];
+            const gems = g.gems || [];
+            const nxtSlot = Math.min(6, gems.length + 1);
+            const rate = D.GEM_RATES[nxtSlot - 1] || 0.2;
+            const costG = (25 + (nxtSlot - 1) * 20) * view.selectedGemTier;
+            const sockets = [0, 1, 2, 3, 4, 5].map((i) => {
+                const tIdx = gems[i];
+                if (!tIdx) return `<div class="item-row muted" style="padding:5px 10px">Empty Lunagem Slot ${i + 1}</div>`;
+                const st = D.GEM_TIERS[tIdx];
+                return `<div class="item-row" style="padding:5px 10px;color:${st.color}"><div class="item-row-l"><img class="tree-ic" src="${itemDef(st.itemId).icon}" style="border-color:${st.color}" /><span>${st.name} Lunagem (+${st.gs} GS)</span></div></div>`;
+            }).join("");
+            body = `
+                <div class="sub-tabs">${[1, 2, 3].map((t) => `<button class="btn btn-xs ${view.selectedGemTier === t ? "btn-sel" : ""}" data-act="gem-tier" data-id="${t}">${D.GEM_TIERS[t].name} (${state.items[D.GEM_TIERS[t].itemId] || 0})</button>`).join("")}</div>
+                <div class="list-col" style="max-height:220px;margin-bottom:10px">${sockets}</div>
+                <div style="text-align:center">
+                    <div class="muted" style="margin-bottom:8px">Chance: <b style="color:#fff">${(rate * 100).toFixed(1)}%</b> • Cost: <b class="gold">${fmtGold(costG)}</b></div>
+                    <button class="btn btn-copper" data-act="socket-gem">Equip ${gt.name} Lunagem</button>
+                </div>`;
+        } else if (view.forgeMode === "temper") {
+            const fCur = g.frost || 0, curF = D.LUNAFROSTS[fCur], nxtF = D.LUNAFROSTS[fCur + 1];
+            body = `
+                <div class="box" style="margin-bottom:10px">
+                    <div style="font-weight:700">Tempering (+${g.temper}/${D.MAX_TEMPER})</div>
+                    <div class="cyan">Chance: ${(getTemperRate(g.temper) * 100).toFixed(0)}% • Cost: ${fmtGold(25 + g.temper * 12)} + 1 Temper (Own: ${state.items.temper || 0})</div>
+                    <button class="btn btn-copper" style="margin-top:8px" data-act="temper">Temper ${sDef.label}</button>
+                </div>
+                <div class="box">
+                    <div style="font-weight:700">Lunafrost Enchant (100%)</div>
+                    <div class="purple">Current: ${curF.name} (+${curF.gs} GS) → Next: ${nxtF ? `${nxtF.name} (+${nxtF.gs} GS)` : "MAX"}</div>
+                    <div class="muted">${nxtF ? `Cost: ${nxtF.costGold}g + ${nxtF.costHonor} Honor` : "Maxed!"}</div>
+                    <button class="btn btn-purple" style="margin-top:8px" data-act="frost" ${nxtF ? "" : "disabled"}>Apply Lunafrost</button>
+                </div>`;
+        } else {
+            const nxt = D.GEAR_TIERS[g.tier + 1];
+            const prod = nxt && nxt.craftMat ? findProducerRecipe(nxt.craftMat) : null;
+            const setCards = Object.entries(D.ARMOR_SETS).map(([k, v]) => `
+                <div class="cls-card ${state.armorSet === k ? "active" : ""}" data-act="set-armor" data-id="${k}">
+                    <div style="font-weight:700;font-size:12.5px;color:${state.armorSet === k ? "var(--gold)" : "var(--text)"}">${v.name} Set</div>
+                    <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
+                </div>`).join("");
+            body = `
+                <div class="box" style="margin-bottom:10px">
+                    <div style="font-weight:700;margin-bottom:4px;color:var(--copper)">Armor Set Type (Plate / Leather / Cloth Perks)</div>
+                    <div class="cls-grid" style="grid-template-columns:repeat(3,1fr)">${setCards}</div>
+                </div>
+                <div class="box" style="margin-bottom:10px">
+                    <div class="gold" style="font-weight:700">Craft ${getSetBonus().name} Tier (${tr.name} — ${g.tier}/7)</div>
+                    <div style="margin:6px 0">${nxt ? `Next [${nxt.name}]: <b>${fmtGold(nxt.craftGold)}</b>${nxt.craftMat ? ` + <b>${nxt.matQty} ${itemDef(nxt.craftMat).name}</b> (have ${state.items[nxt.craftMat] || 0})` : ""}` : "MAX TIER [Erenor]!"}</div>
+                    <div class="sub-tabs" style="margin-bottom:0">
+                        <button class="btn btn-copper" data-act="craft-tier" ${nxt ? "" : "disabled"}>${nxt ? `Craft ${getSetBonus().name} ${nxt.name}` : "MAX"}</button>
+                        ${prod ? `<button class="btn btn-xs" data-act="jump-recipe" data-id="${prod.id}">Craft ${itemDef(nxt.craftMat).name} →</button>` : ""}
+                    </div>
+                </div>`;
+        }
+
+        return `<div class="split-2" style="grid-template-columns:280px 1fr">
+            <div class="box"><div class="list-col">${left}</div></div>
+            <div class="box">
+                <div class="sub-tabs">${[["regrade", "Regrade"], ["gem", "Lunagems"], ["temper", "Temper/Frost"], ["craft", "Craft & Set"]].map(([k, t]) => `<button class="btn btn-xs ${view.forgeMode === k ? "btn-sel" : ""}" data-act="forge-mode" data-id="${k}">${t}</button>`).join("")}</div>
+                ${body}
+            </div>
+        </div>`;
+    }
+
+    function renderCombat() {
+        const gs = getTotalGS();
+        const { maxHp, dps, dr } = getCombatStats();
+        if (state.combat.hp > maxHp || state.combat.hp <= 0) state.combat.hp = maxHp;
+        const activeBoss = state.active && state.active.mode === "boss" ? D.BOSSES.find((b) => b.id === state.active.id) : null;
+        const fDef = D.FOODS.find((f) => f.id === state.equippedFood) || D.FOODS[0];
+        const fQty = state.items[fDef.id] || 0;
+
+        const rows = D.BOSSES.map((b) => {
+            const unlocked = gs >= b.reqGS;
+            const running = activeBoss && activeBoss.id === b.id;
+            return `<div class="item-row ${running ? "active" : ""}">
+                <div class="item-row-l">
+                    <img class="tree-ic" style="width:36px;height:36px;border-color:var(--red)" src="${b.icon}" alt="" />
+                    <div>
+                        <div style="font-weight:700">${b.name} ${b.relicName && hasRelic(b.id) ? '<span class="gold">[RELIC]</span>' : ""}</div>
+                        <div class="muted">Req ${b.reqGS} GS • HP ${fmtNum(b.hp)} • ATK ${b.atk} • ${b.goldMin}-${b.goldMax}g • +${b.honor}H</div>
+                        ${b.relicName ? `<div class="purple" style="font-size:11.5px">Relic: ${b.relicName} (${b.relicBonus})</div>` : ""}
+                    </div>
+                </div>
+                <button class="btn btn-xs ${running ? "btn-danger" : unlocked ? "btn-copper" : ""}" data-act="toggle-boss" data-id="${b.id}" ${unlocked ? "" : "disabled"}>${running ? "Retreat" : unlocked ? "Fight" : "Locked"}</button>
+            </div>`;
+        }).join("");
+
+        return `
+            <div class="box" style="margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:center">
+                <div>
+                    <div class="green" style="font-weight:700">Your HP: ${Math.floor(state.combat.hp)} / ${maxHp}</div>
+                    <div class="hp-bar"><div class="hp-green" style="width:${(state.combat.hp / maxHp) * 100}%"></div></div>
+                    <div class="gold" style="font-size:11.5px">DPS: ${dps} • DR: ${Math.floor(dr * 100)}% • Relics: ${countRelics()}/6</div>
+                </div>
+                <div>
+                    <div class="red" style="font-weight:700">${activeBoss ? `${activeBoss.name}: ${Math.max(0, Math.floor(state.combat.enemyHp))} / ${activeBoss.hp}` : "Idle (Regenerating HP)"}</div>
+                    <div class="hp-bar"><div class="hp-red" style="width:${activeBoss ? Math.max(0, (state.combat.enemyHp / activeBoss.hp) * 100) : 0}%"></div></div>
+                    <div class="muted">0 Labor! Auto-Eat < 45% HP</div>
+                </div>
+                <button class="btn btn-xs ${fQty > 0 ? "btn-sel" : "btn-danger"}" data-act="cycle-food">Auto-Eat: ${fDef.name}<br/>x${fQty} (+${fDef.heal} HP) [Switch]</button>
+            </div>
+            <div class="list-col">${rows}</div>`;
+    }
+
+    function renderQuests() {
+        const gs = getTotalGS(), pLv = state.prestige || 0;
+        const rows = D.QUESTS.map((q) => {
+            const val = getQuestProgress(q), claimed = !!state.claimedQuests[q.id], done = val >= q.target;
+            return `<div class="item-row" style="${done && !claimed ? "border-color:var(--green)" : ""}">
+                <div>
+                    <div style="font-weight:600;font-size:13px">${q.name} <span class="muted">(${Math.min(val, q.target)}/${q.target})</span></div>
+                    <div class="gold" style="font-size:11.5px">+${q.rewardGold}g + ${q.rewardQty}x ${itemDef(q.rewardItem).name}</div>
+                </div>
+                <button class="btn btn-xs ${claimed ? "" : done ? "btn-green" : ""}" data-act="claim-quest" data-id="${q.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "Done" : done ? "Claim" : "Locked"}</button>
+            </div>`;
+        }).join("");
+
+        return `
+            <div class="box" style="margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px" class="gold">Guided Chapters (1–10)</div><div class="list-col" style="max-height:290px">${rows}</div></div>
+            <div class="box" style="border-color:var(--purple);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                <div>
+                    <div class="purple" style="font-weight:700">Kyrios Soul (Fresh Start Prestige Lv.${pLv})</div>
+                    <div class="muted">+${pLv * 30}% Gold, +${pLv * 25}% XP, +${pLv * 5}% Regrade Luck. Reset at 6,000+ GS (keeps Relics).</div>
+                </div>
+                <div style="display:flex;gap:8px">
+                    <button class="btn btn-xs ${view.prestigeConfirm ? "btn-danger" : "btn-purple"}" data-act="prestige" ${gs >= 6000 ? "" : "disabled"}>${view.prestigeConfirm ? "CONFIRM!" : gs >= 6000 ? "Fresh Start" : "Req 6k GS"}</button>
+                    <button class="btn btn-xs btn-danger" data-act="hard-reset">${view.resetConfirm ? "CONFIRM RESET?" : "Reset Save"}</button>
+                </div>
+            </div>`;
+    }
+
+    function renderShop() {
+        const items = D.SHOP_ITEMS.map((it) => {
+            const def = itemDef(it.id);
+            let p = `${it.costGold}g`;
+            if (it.costGilda > 0) p += ` + ${it.costGilda}G`;
+            if (it.costHonor > 0) p += ` + ${it.costHonor}H`;
+            return `<div class="item-row">
+                <div class="item-row-l">
+                    <img class="tree-ic" style="width:32px;height:32px;border-color:${gradeCol(def.grade)}" src="${def.icon}" alt="" />
+                    <div>
+                        <div style="font-weight:600;font-size:13px">${it.name} <span class="muted">(Own: ${state.items[it.id] || 0})</span></div>
+                        <div class="gold" style="font-size:11.5px">${p}</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:5px">
+                    <button class="btn btn-xs btn-green" data-act="buy" data-id="${it.id}" data-qty="1">Buy 1</button>
+                    <button class="btn btn-xs btn-copper" data-act="buy" data-id="${it.id}" data-qty="5">Buy 5</button>
+                </div>
+            </div>`;
+        }).join("");
+
+        const upgs = D.UPGRADES.map((u) => {
+            const lvl = state.upgrades[u.id] || 0, max = lvl >= u.max;
+            return `<div class="item-row" data-tt-upg="${u.id}">
+                <div class="item-row-l">
+                    <img class="tree-ic" style="width:32px;height:32px;border-color:var(--cyan)" src="${u.icon}" alt="" />
+                    <div>
+                        <div style="font-weight:600;font-size:13px">${u.name} <span class="cyan">Lv.${lvl}/${u.max}</span></div>
+                        <div class="muted" style="font-size:11px">${u.perk}</div>
+                        <div class="gold" style="font-size:11.5px">${max ? "MAX LEVEL" : fmtGold(getUpgradeCost(u))}</div>
+                    </div>
+                </div>
+                <button class="btn btn-xs ${max ? "" : "btn-copper"}" data-act="upgrade" data-id="${u.id}" ${max ? "disabled" : ""}>${max ? "MAX" : "Upgrade"}</button>
+            </div>`;
+        }).join("");
+
+        return `<div class="split-even">
+            <div class="box"><div class="gold" style="font-weight:700;margin-bottom:8px">Merchant Supplies & Gems</div><div class="list-col">${items}</div></div>
+            <div class="box"><div class="cyan" style="font-weight:700;margin-bottom:8px">Permanent Upgrades</div><div class="list-col">${upgs}</div></div>
+        </div>`;
+    }
+
+    function renderLeaderboard() {
+        const user = Cloud.getUser();
+        const myId = user ? user.id : null;
+        const rows = view.leaderboard.length
+            ? view.leaderboard.map((p, i) => {
+                const clsName = (D.CLASSES[p.classKey] && D.CLASSES[p.classKey].name) || "Darkrunner";
+                const rankBadge = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+                return `<tr class="${myId && p.id === myId ? "me" : ""}">
+                    <td style="font-weight:700">${rankBadge}</td>
+                    <td>
+                        <div class="lb-player">
+                            <img class="lb-avatar" src="${escHtml(p.avatarUrl || "icons/head.png")}" alt="" />
+                            <div>
+                                <div style="font-weight:700">${escHtml(p.name || "Adventurer")}</div>
+                                <div class="muted" style="font-size:10.5px">${clsName}${p.level ? ` • Lv.${p.level}` : ""}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="gold" style="font-weight:700">${fmtNum(p.gs)} GS</td>
+                    <td class="purple">P${p.prestige || 0}</td>
+                    <td class="cyan">${p.relics || 0}/6</td>
+                    <td style="font-size:11.5px">${escHtml(p.highestGrade || "Grand")}</td>
+                </tr>`;
+            }).join("")
+            : `<tr><td colspan="6" class="muted" style="text-align:center;padding:18px">${view.lbLoading ? "Loading Global Leaderboard..." : view.lbMsg || "No ranked adventurers yet — sign in with Discord to claim #1!"}</td></tr>`;
+
+        const banner = user
+            ? `<div class="lb-banner">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <img class="lb-avatar" style="width:32px;height:32px" src="${escHtml(user.avatarUrl || "icons/head.png")}" alt="" />
+                    <div>
+                        <div style="font-weight:700;color:var(--green)">Connected as ${escHtml(user.displayName || user.username)}</div>
+                        <div class="muted">Automatic Cloud Sync active — your character & rank update automatically across devices.</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                    <button class="btn btn-xs btn-copper" data-act="sync-now">Sync Now</button>
+                    <button class="btn btn-xs" data-act="refresh-lb">↻ Refresh</button>
+                </div>
+            </div>`
+            : `<div class="lb-banner">
+                <div>
+                    <div style="font-weight:700;color:#fff">Play Anywhere & Compete Globally</div>
+                    <div class="muted">Sign in with Discord to auto-save your character to the cloud and appear on the Global Leaderboard.</div>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center">
+                    <a class="discord-btn" href="/api/auth/discord">${DISCORD_SVG}<span>Login with Discord</span></a>
+                    <button class="btn btn-xs" data-act="refresh-lb">↻ Refresh</button>
+                </div>
+            </div>`;
+
+        return `
+            ${banner}
+            <div class="box">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                    <span class="gold" style="font-weight:700;font-size:14px">Global Leaderboard (Top 25)</span>
+                    <span class="muted">Ranked by Prestige & Gear Score</span>
+                </div>
+                <table class="lb-table">
+                    <thead><tr><th>Rank</th><th>Adventurer</th><th>Gear Score</th><th>Prestige</th><th>Relics</th><th>Best Grade</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>`;
+    }
+
+    function renderChar() {
+        const gs = getTotalGS();
+        const { maxHp, dps, dr } = getCombatStats();
+        const setB = getSetBonus(), clsB = getClassBonus();
+        const mana = Math.floor(220 + gs * 0.16 + state.level * 18);
+        const baseAttr = 18 + state.level * 2 + Math.floor(gs / 90);
+        const pDef = Math.floor(gs * 0.42 * (state.armorSet === "plate" ? 1.35 : 1.0));
+        const mDef = Math.floor(gs * 0.42 * (state.armorSet === "cloth" ? 1.35 : 1.0));
+        const pDefPct = Math.min(60, dr * 100).toFixed(2);
+        const mDefPct = Math.min(60, (dr * (state.armorSet === "cloth" ? 1.25 : 0.9)) * 100).toFixed(2);
+        const doneQ = Object.values(state.claimedQuests || {}).filter(Boolean).length;
+
+        const leftSlots = ["head", "chest", "gloves", "cloak", "legs", "boots"];
+        const rightSlots = ["neck", "ring", "weapon", "bow"];
+
+        const makeSlot = (key) => {
+            const sl = D.GEAR_SLOTS.find((s) => s.key === key);
+            const g = state.gear[key];
+            return `<div class="pd-slot" data-act="inspect-gear" data-id="${key}" data-tt-gear="${key}">
+                ${framedIc(gearIcon(key, g.tier), g.grade, 50, `<span class="slot-qty ok">+${g.temper}</span>`)}
+            </div>`;
+        };
+
+        // Best owned rod, pickaxe, axe
+        const bestRod = [...ROD_ORDER].reverse().find((r) => (state.items[r] || 0) > 0) || null;
+        const bestPick = (state.items.pickaxe_2 || 0) > 0 ? "pickaxe_2" : (state.items.pickaxe_1 || 0) > 0 ? "pickaxe_1" : null;
+        const bestAxe = (state.items.axe_2 || 0) > 0 ? "axe_2" : (state.items.axe_1 || 0) > 0 ? "axe_1" : null;
+
+        const toolBox = (id, fallbackLabel) => {
+            if (!id) return `<div class="pd-slot" style="opacity:0.3;border:1px dashed var(--border)" title="No ${fallbackLabel} crafted yet (Handicrafts)"></div>`;
+            const it = itemDef(id);
+            return `<div class="pd-slot" data-act="open-prof" data-id="handicrafts" title="Equipped: ${it.name}">
+                ${framedIc(it.icon, it.grade, 50)}
+            </div>`;
+        };
+
+        const respecCost = state.classPicked ? (150 + state.level * 25) : 0;
+        const clsCards = Object.entries(D.CLASSES).map(([k, v]) => `
+            <div class="cls-card ${state.classKey === k ? "active" : ""}" data-act="set-class" data-id="${k}">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span style="font-weight:700;font-size:12.5px;color:${state.classKey === k ? "var(--gold)" : "var(--text)"}">${v.name}</span>
+                    <span class="gold" style="font-size:10.5px">${state.classKey === k ? "Active" : respecCost > 0 ? `${respecCost}g` : "Free"}</span>
+                </div>
+                <div class="muted" style="font-size:10px">${v.trees}</div>
+                <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
+            </div>`).join("");
+
+        return `<div class="char-sheet">
+            <div class="box">
+                <div style="color:var(--copper);font-weight:700;font-size:14px;margin-bottom:6px">Character</div>
+                <div class="stat-group">
+                    <div class="stat-line"><span><img class="curr-ic" src="icons/gilda_star.png" alt="" />Gilda Star</span><span class="gold">${state.gilda}</span></div>
+                    <div class="stat-line"><span><img class="curr-ic" src="icons/honor_badge.png" alt="" />Honor</span><span class="purple">${fmtNum(state.honor)}</span></div>
+                    <div class="stat-line"><span>World Boss Relics</span><span class="cyan">${countRelics()} / 6</span></div>
+                    <div class="stat-line"><span>Kyrios Soul (Prestige)</span><span class="purple">Lv.${state.prestige || 0}</span></div>
+                    <div class="muted" style="margin-top:4px">${doneQ} / ${D.QUESTS.length} story chapters completed</div>
+                </div>
+                <div class="stat-group">
+                    <div class="stat-line"><span>Equipment Points</span><span class="stat-val">${gs.toFixed(1)}</span></div>
+                    <div class="stat-line"><span>Health</span><span class="stat-val">${fmtNum(maxHp)}</span></div>
+                    <div class="stat-line"><span>Mana</span><span class="stat-val">${fmtNum(mana)}</span></div>
+                    <div class="stat-line"><span>Labor Regen</span><span class="stat-val">${getLaborRegen().toFixed(1)} / sec</span></div>
+                </div>
+                <div class="stat-group">
+                    <div class="stat-line"><span>Combat DPS</span><span class="stat-val">${dps.toFixed(1)}</span></div>
+                    <div class="stat-line"><span>Physical Defense</span><span class="stat-val">${fmtNum(pDef)} (${pDefPct}%)</span></div>
+                    <div class="stat-line"><span>Magic Defense</span><span class="stat-val">${fmtNum(mDef)} (${mDefPct}%)</span></div>
+                </div>
+                <div class="stat-group attr-grid">
+                    <div class="stat-line"><span>Strength</span><span class="stat-val">${baseAttr + (state.classKey === "darkrunner" ? 18 : 0)}</span></div>
+                    <div class="stat-line"><span>Spirit</span><span class="stat-val">${baseAttr + (state.classKey === "cleric" ? 22 : 0)}</span></div>
+                    <div class="stat-line"><span>Intelligence</span><span class="stat-val">${baseAttr + (state.classKey === "spellsinger" ? 18 : 0)}</span></div>
+                    <div class="stat-line"><span>Stamina</span><span class="stat-val">${baseAttr + (state.armorSet === "plate" ? 22 : 6)}</span></div>
+                    <div class="stat-line"><span>Agility</span><span class="stat-val">${baseAttr + (state.classKey === "primeval" ? 18 : 0)}</span></div>
+                    <div class="stat-line"><span>Attack Speed</span><span class="stat-val">${(100 - Math.min(35, state.level * 0.5 + (state.classKey === "darkrunner" ? 10 : 0))).toFixed(1)}%</span></div>
+                </div>
+            </div>
+
+            <div class="box">
+                <div class="paperdoll">
+                    <div class="pd-col">${leftSlots.map(makeSlot).join("")}</div>
+                    <div class="pd-center">
+                        <div class="pd-lv">${state.level}</div>
+                        <div class="pd-name">${state.playerName}</div>
+                        <div class="pd-emblem">${framedIc(gearIcon("weapon", state.gear.weapon.tier), state.gear.weapon.grade, 60)}</div>
+                        <div class="gold" style="font-weight:700;font-size:13.5px">${clsB.name} • ${setB.name}</div>
+                        <div class="muted" style="font-size:10.5px">${clsB.trees}</div>
+                        <div class="cyan" style="font-size:11.5px">${clsB.bonus}</div>
+                        <div style="display:flex;gap:6px;margin-top:6px">
+                            <button class="btn btn-xs btn-copper" data-act="inspect-gear" data-id="weapon">Forge →</button>
+                            <button class="btn btn-xs" data-act="toggle-skillmgr">${view.showSkillMgr ? "Close Skill Mgr" : `Skill Manager (${respecCost > 0 ? respecCost + "g" : "Free"})`}</button>
+                        </div>
+                    </div>
+                    <div class="pd-col">${rightSlots.map(makeSlot).join("")}</div>
+                </div>
+                ${(view.showSkillMgr || !state.classPicked) ? `
+                <div style="margin-top:8px">
+                    <div style="font-size:12px;font-weight:700;color:var(--copper)">${state.classPicked ? `Skill Manager — Change Class (${respecCost}g fee)` : "Choose Your Starting Class (Free 1st Pick!)"}</div>
+                    <div class="cls-grid">${clsCards}</div>
+                </div>` : ""}
+                <div class="pd-tools">
+                    ${toolBox(bestRod, "Fishing Rod")}
+                    ${toolBox(bestPick, "Pickaxe")}
+                    ${toolBox(bestAxe, "Logging Axe")}
+                </div>
+            </div>
+        </div>`;
+    }
+
+    function renderLand() {
+        const lTier = state.land.tier || 1;
+        const curLand = D.LAND_TIERS[lTier];
+        const nxtLand = D.LAND_TIERS[lTier + 1];
+        const now = Date.now();
+
+        const seedCards = D.LAND_CROPS.map((c) => {
+            const locked = lTier < c.reqLand;
+            const active = view.selectedSeed === c.id;
+            const costTxt = `${c.costGold}g${c.inMat ? ` + ${c.inMat.qty} ${itemDef(c.inMat.id).name}` : ""}`;
+            return `<div class="seed-card ${active ? "active" : ""} ${locked ? "locked" : ""}" data-act="sel-seed" data-id="${c.id}" title="${c.desc}">
+                <img src="${c.icon}" alt="${c.name}" />
+                <div style="min-width:0">
+                    <div style="font-weight:700;font-size:12px;color:${active ? "var(--gold)" : "var(--text)"}">${c.name}</div>
+                    <div class="muted" style="font-size:10.5px">${fmtTimer(c.sec)} • ${costTxt}${locked ? " (16x16+)" : ""}</div>
+                </div>
+            </div>`;
+        }).join("");
+
+        let readyCount = 0;
+        const plotsHtml = Array.from({ length: 18 }, (_, i) => {
+            if (i >= curLand.plots) {
+                return `<div class="plot-cell locked"><div class="muted" style="font-size:10.5px">Locked<br/>Expand Land</div></div>`;
+            }
+            const pl = state.land.plots[i];
+            if (!pl) {
+                return `<div class="plot-cell" data-act="plant-plot" data-id="${i}" title="Click to plant selected seed">
+                    <div class="muted" style="font-size:20px">+</div>
+                    <div class="muted" style="font-size:10.5px">Empty Plot</div>
+                </div>`;
+            }
+            const crop = D.LAND_CROPS.find((c) => c.id === pl.cropId);
+            if (!crop) return "";
+            const elapsed = (now - pl.plantedAt) / 1000;
+            const rem = Math.max(0, crop.sec - elapsed);
+            const pct = Math.min(100, (elapsed / crop.sec) * 100);
+            const isReady = rem <= 0;
+            if (isReady) readyCount++;
+            return `<div class="plot-cell ${isReady ? "ready" : ""}" data-act="harvest-plot" data-id="${i}" title="${crop.desc}">
+                <img src="${crop.icon}" alt="${crop.name}" />
+                <div style="font-size:11px;font-weight:700;color:${isReady ? "var(--green)" : "var(--text)"}">${isReady ? "READY!" : fmtTimer(rem)}</div>
+                <div class="prof-bar" style="width:100%;margin:2px 0 0"><div class="prof-bar-fill" style="width:${pct}%;background:${isReady ? "var(--green)" : "var(--copper)"}"></div></div>
+            </div>`;
+        }).join("");
+
+        const selCrop = D.LAND_CROPS.find((c) => c.id === view.selectedSeed) || D.LAND_CROPS[0];
+
+        return `
+            <div class="box" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <img class="prof-ic" src="icons/scarecrow.png" alt="" />
+                    <div>
+                        <div class="gold" style="font-weight:700;font-size:14px">${curLand.name} (${curLand.plots} / 18 Plots)</div>
+                        <div class="muted">${curLand.desc} Grows in real time — even offline!</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center">
+                    ${nxtLand
+                        ? `<button class="btn btn-xs btn-copper" data-act="expand-land">Expand → ${nxtLand.name} (${fmtGold(nxtLand.costGold)} + ${nxtLand.costGilda} Gilda)</button>`
+                        : `<span class="green" style="font-weight:700;font-size:12px">MAX ESTATE (18 Plots)</span>`}
+                </div>
+            </div>
+
+            <div class="seed-strip">${seedCards}</div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+                <div class="muted">Selected: <b style="color:var(--gold)">${selCrop.name}</b> — ${selCrop.desc}</div>
+                <div style="display:flex;gap:6px">
+                    <button class="btn btn-xs btn-copper" data-act="plant-all">Plant All Empty</button>
+                    <button class="btn btn-xs btn-green" data-act="harvest-all" ${readyCount > 0 ? "" : "disabled"}>Harvest All Ready (${readyCount})</button>
+                </div>
+            </div>
+
+            <div class="plot-grid">${plotsHtml}</div>`;
+    }
+
+    function plantOnePlot(idx, silent) {
+        const crop = D.LAND_CROPS.find((c) => c.id === view.selectedSeed);
+        if (!crop || state.land.plots[idx]) return false;
+        if ((state.land.tier || 1) < crop.reqLand) { if (!silent) notify(`Requires 16x16 Scarecrow Farm or larger!`); return false; }
+        if (state.gold < crop.costGold) { if (!silent) notify(`Need ${fmtGold(crop.costGold)} for ${crop.name} seed.`); return false; }
+        if (crop.inMat && (state.items[crop.inMat.id] || 0) < crop.inMat.qty) {
+            if (!silent) notify(`Need ${crop.inMat.qty} ${itemDef(crop.inMat.id).name} for ${crop.name}.`);
+            return false;
+        }
+        state.gold -= crop.costGold;
+        if (crop.inMat) state.items[crop.inMat.id] -= crop.inMat.qty;
+        state.land.plots[idx] = { cropId: crop.id, plantedAt: Date.now() };
+        return true;
+    }
+
+    function harvestOnePlot(idx, silent) {
+        const pl = state.land.plots[idx];
+        if (!pl) return false;
+        const crop = D.LAND_CROPS.find((c) => c.id === pl.cropId);
+        if (!crop) { state.land.plots[idx] = null; return false; }
+        if ((Date.now() - pl.plantedAt) / 1000 < crop.sec) return false;
+        state.land.plots[idx] = null;
+        const qty = crop.outMin + Math.floor(Math.random() * (crop.outMax - crop.outMin + 1));
+        state.items[crop.outId] = (state.items[crop.outId] || 0) + qty;
+        let extra = `+${qty} ${itemDef(crop.outId).name}`;
+        if (crop.bonusOut) {
+            state.items[crop.bonusOut.id] = (state.items[crop.bonusOut.id] || 0) + crop.bonusOut.qty;
+            extra += ` +${crop.bonusOut.qty} ${itemDef(crop.bonusOut.id).name}`;
+        }
+        if (crop.tsChance && Math.random() < crop.tsChance * getClassBonus().dropMul) {
+            state.items.thunder = (state.items.thunder || 0) + 1;
+            extra += " [THUNDERSTRUCK TREE!!]";
+        }
+        if (crop.prof) {
+            const pGain = Math.round(crop.profXp * getSetBonus().profMul * getPrestigeXpMul());
+            state.prof[crop.prof] = Math.min(D.MAX_PROF, (state.prof[crop.prof] || 0) + pGain);
+            addCharXp(Math.round(pGain * 1.2));
+        }
+        if (!silent) notify(`Harvested ${crop.name}: ${extra}`);
+        return true;
+    }
+
+    function renderMain() {
+        const mc = document.getElementById("main-content");
+        // Preserve scroll positions so clicking items in Bag/Folio/Forge never jumps!
+        const prevBagScroll = mc.querySelector(".bag-grid")?.scrollTop || 0;
+        const prevTreeScroll = mc.querySelector(".recipe-tree")?.scrollTop || 0;
+        const prevListScroll = mc.querySelector(".list-col")?.scrollTop || 0;
+
+        if (view.tab === "profs") mc.innerHTML = renderProfsHub();
+        else if (view.tab === "folio") mc.innerHTML = renderFolio();
+        else if (view.tab === "land") mc.innerHTML = renderLand();
+        else if (view.tab === "bag") mc.innerHTML = renderBag();
+        else if (view.tab === "char") mc.innerHTML = renderChar();
+        else if (view.tab === "forge") mc.innerHTML = renderForge();
+        else if (view.tab === "combat") mc.innerHTML = renderCombat();
+        else if (view.tab === "quests") mc.innerHTML = renderQuests();
+        else if (view.tab === "shop") mc.innerHTML = renderShop();
+        else if (view.tab === "leaderboard") mc.innerHTML = renderLeaderboard();
+
+        const bg = mc.querySelector(".bag-grid"); if (bg) bg.scrollTop = prevBagScroll;
+        const tr = mc.querySelector(".recipe-tree"); if (tr) tr.scrollTop = prevTreeScroll;
+        const lc = mc.querySelector(".list-col"); if (lc) lc.scrollTop = prevListScroll;
+    }
+
+    async function refreshLeaderboard() {
+        view.lbLoading = true;
+        if (view.tab === "leaderboard") renderMain();
+        const res = await Cloud.fetchLeaderboard();
+        view.lbLoading = false;
+        view.leaderboard = res.list || [];
+        view.lbMsg = res.ok ? "" : `Leaderboard offline (${res.reason})`;
+        if (view.tab === "leaderboard") renderMain();
+    }
+
+    function switchTab(t) {
+        view.tab = t;
+        view.prestigeConfirm = false;
+        view.resetConfirm = false;
+        const navKey = (t === "folio") ? "profs" : t;
+        document.querySelectorAll(".nav-ic").forEach((b) => b.classList.toggle("active", b.dataset.tab === navKey));
+        renderMain();
+        if (t === "leaderboard") refreshLeaderboard();
+    }
+
+    function jumpToRecipe(recId) {
+        const lc = D.LAND_CROPS.find((c) => c.id === recId);
+        if (lc) {
+            view.selectedSeed = lc.id;
+            switchTab("land");
+            return;
+        }
+        const r = D.RECIPES.find((x) => x.id === recId);
+        if (!r) return;
+        view.activeProf = r.prof;
+        view.selectedRecipe = r.id;
+        view.search = "";
+        view.onlyCraftable = false;
+        switchTab("folio");
+    }
+
+    // ---------- Character Creation Wizard ----------
+    function openCharCreate() {
+        const user = Cloud.getUser();
+        view.ccDraft = {
+            name: (user && (user.displayName || user.username)) || (state.playerName !== "Adventurer" ? state.playerName : "") || "",
+            classKey: state.classKey || "darkrunner",
+            armorSet: state.armorSet || "leather",
+            kitId: state.starterKit || "fishing",
+        };
+        renderCharCreate();
+        document.getElementById("char-create-modal").classList.remove("hidden");
+    }
+
+    function renderCharCreate() {
+        const box = document.getElementById("cc-card-body");
+        if (!box) return;
+        const d = view.ccDraft;
+        const user = Cloud.getUser();
+
+        const clsHtml = Object.entries(D.CLASSES).map(([k, v]) => `
+            <div class="cc-opt ${d.classKey === k ? "active" : ""}" data-cc="class" data-val="${k}">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span style="font-weight:700;color:${d.classKey === k ? "var(--gold)" : "#fff"}">${v.name}</span>
+                    <span class="muted" style="font-size:10.5px">${v.trees}</span>
+                </div>
+                <div class="cyan" style="font-size:11.5px;margin-top:3px">${v.bonus}</div>
+            </div>`).join("");
+
+        const setHtml = Object.entries(D.ARMOR_SETS).map(([k, v]) => `
+            <div class="cc-opt ${d.armorSet === k ? "active" : ""}" data-cc="armor" data-val="${k}">
+                <div style="font-weight:700;color:${d.armorSet === k ? "var(--gold)" : "#fff"}">${v.name}</div>
+                <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
+            </div>`).join("");
+
+        const kitHtml = D.STARTER_KITS.map((k) => `
+            <div class="cc-opt ${d.kitId === k.id ? "active" : ""}" data-cc="kit" data-val="${k.id}">
+                <div class="cc-kit-top">
+                    <img class="cc-kit-ic" src="${k.icon}" alt="${k.name}" />
+                    <div>
+                        <div style="font-weight:700;color:${d.kitId === k.id ? "var(--gold)" : "#fff"}">${k.name} <span class="muted">(${k.prof})</span></div>
+                        <div class="muted" style="font-size:11px">${k.tagline}</div>
+                    </div>
+                </div>
+                <div class="cc-perks">${k.perks.map((p) => `<span class="cc-perk-pill">${p}</span>`).join("")}</div>
+            </div>`).join("");
+
+        box.innerHTML = `
+            <div class="cc-hdr">
+                <div>
+                    <div style="font-size:18px;font-weight:700;color:var(--gold)">Create Your Adventurer</div>
+                    <div class="muted">Choose your ArcheAge class, armor specialization, and starting proficiency kit.</div>
+                </div>
+                ${user
+                    ? `<div class="discord-user"><img class="discord-avatar" src="${escHtml(user.avatarUrl || "icons/head.png")}" alt="" /><span class="green" style="font-weight:700">${escHtml(user.displayName || user.username)}</span></div>`
+                    : `<a class="discord-btn" href="/api/auth/discord">${DISCORD_SVG}<span>Login with Discord</span></a>`}
+            </div>
+
+            <div class="cc-sec">
+                <div class="cc-label">1. Character Name</div>
+                <input class="aa-input" id="cc-name-inp" value="${escHtml(d.name)}" placeholder="Enter your adventurer name..." maxlength="20" />
+            </div>
+
+            <div class="cc-sec">
+                <div class="cc-label">2. Starting Class (Respec later via Skill Manager)</div>
+                <div class="cc-grid-4">${clsHtml}</div>
+            </div>
+
+            <div class="cc-sec">
+                <div class="cc-label">3. Armor Set Specialization</div>
+                <div class="cc-grid-3">${setHtml}</div>
+            </div>
+
+            <div class="cc-sec">
+                <div class="cc-label">4. Starting Proficiency & Tool Kit</div>
+                <div class="cc-grid-4">${kitHtml}</div>
+            </div>
+
+            <div class="cc-foot">
+                <div class="muted" style="font-size:11.5px">${user ? "Your character will auto-sync to your Discord account." : "Playing as Guest — you can link Discord anytime to sync & rank!"}</div>
+                <button class="btn btn-copper" id="cc-start-btn" style="padding:10px 22px;font-size:14px">Start Adventure →</button>
+            </div>`;
+    }
+
+    function finishCharCreate() {
+        const d = view.ccDraft;
+        const nameInp = document.getElementById("cc-name-inp");
+        const finalName = ((nameInp && nameInp.value) || d.name || "Adventurer").trim().slice(0, 20) || "Adventurer";
+        const kit = D.STARTER_KITS.find((k) => k.id === d.kitId) || D.STARTER_KITS[0];
+
+        state.playerName = finalName;
+        state.classKey = d.classKey;
+        state.classPicked = true;
+        state.armorSet = d.armorSet;
+        state.starterKit = kit.id;
+        state.characterCreated = true;
+
+        // Apply Starter Kit rewards
+        state.prof[kit.prof] = Math.min(D.MAX_PROF, (state.prof[kit.prof] || 0) + (kit.profXp || 500));
+        if (kit.goldBonus) state.gold += kit.goldBonus;
+        Object.entries(kit.items || {}).forEach(([itemId, qty]) => {
+            state.items[itemId] = (state.items[itemId] || 0) + qty;
+        });
+
+        document.getElementById("char-create-modal").classList.add("hidden");
+        saveLocal();
+        syncCloudNow(false);
+
+        if (kit.startTab === "land") {
+            switchTab("land");
+        } else {
+            view.activeProf = kit.prof;
+            const first = D.RECIPES.find((r) => r.prof === kit.prof);
+            if (first) view.selectedRecipe = first.id;
+            switchTab("folio");
+        }
+        notify(`Welcome, ${finalName}! Started as ${D.CLASSES[state.classKey].name} (${kit.name} Kit)!`);
+        renderChrome();
+    }
+
+    document.getElementById("char-create-modal").addEventListener("input", (e) => {
+        if (e.target.id === "cc-name-inp") view.ccDraft.name = e.target.value;
+    });
+    document.getElementById("char-create-modal").addEventListener("click", (e) => {
+        if (e.target.closest("#cc-start-btn")) { finishCharCreate(); return; }
+        const opt = e.target.closest("[data-cc]");
+        if (!opt) return;
+        const inp = document.getElementById("cc-name-inp");
+        if (inp) view.ccDraft.name = inp.value;
+        const kind = opt.dataset.cc, val = opt.dataset.val;
+        if (kind === "class") view.ccDraft.classKey = val;
+        else if (kind === "armor") view.ccDraft.armorSet = val;
+        else if (kind === "kit") view.ccDraft.kitId = val;
+        renderCharCreate();
+    });
+
+    // ---------- Event Listeners ----------
+    document.getElementById("foot-nav").addEventListener("click", (e) => {
+        const b = e.target.closest(".nav-ic");
+        if (b) switchTab(b.dataset.tab);
+    });
+    document.getElementById("discord-area").addEventListener("click", async (e) => {
+        if (e.target.closest("#btn-discord-logout")) {
+            await Cloud.logout();
+            renderDiscordHeader();
+            notify("Signed out of Discord (local save kept).");
+            if (view.tab === "leaderboard") renderMain();
+        }
+    });
+    document.getElementById("offline-close-btn").addEventListener("click", () => document.getElementById("offline-modal").classList.add("hidden"));
+    document.getElementById("btn-stop-task").addEventListener("click", () => { state.active = null; state.progress = 0; notify("Stopped running task."); renderChrome(); });
+
+    document.getElementById("event-go-btn").addEventListener("click", () => {
+        const ev = getEventDef();
+        if (!ev) return;
+        if (ev.prof) { view.activeProf = ev.prof; switchTab("folio"); }
+        else switchTab(ev.tab);
+    });
+
+    document.getElementById("btn-drink-lp").addEventListener("click", () => {
+        if ((state.items.workers_comp || 0) <= 0) { notify("No Worker's Compensation! Buy in Shop."); return; }
+        state.items.workers_comp -= 1;
+        state.labor = Math.min(getMaxLabor(), state.labor + 1000);
+        saveLocal(); notify("Drank Worker's Compensation (+1,000 LP)!");
+        renderChrome(); renderMain();
+    });
+
+    document.getElementById("main-content").addEventListener("input", (e) => {
+        if (e.target.id === "inp-search") { view.search = e.target.value; renderMain(); document.getElementById("inp-search")?.focus(); }
+        if (e.target.id === "inp-repeat") { view.repeatQty = Math.max(0, parseInt(e.target.value, 10) || 1); }
+    });
+
+    document.getElementById("main-content").addEventListener("click", async (e) => {
+        const el = e.target.closest("[data-act]");
+        if (!el) return;
+        const act = el.dataset.act, id = el.dataset.id;
+
+        if (act === "open-prof") {
+            view.activeProf = id;
+            const first = D.RECIPES.find((r) => r.prof === id);
+            if (first) view.selectedRecipe = first.id;
+            view.search = "";
+            switchTab("folio");
+            return;
+        } else if (act === "back-profs") { switchTab("profs"); return; }
+        else if (act === "toggle-group") { view.collapsed[id] = !view.collapsed[id]; }
+        else if (act === "toggle-craftable") { view.onlyCraftable = !view.onlyCraftable; }
+        else if (act === "sel-recipe") { view.selectedRecipe = id; }
+        else if (act === "jump-recipe") { jumpToRecipe(id); return; }
+        else if (act === "set-rep") {
+            const rec = D.RECIPES.find((r) => r.id === view.selectedRecipe);
+            if (id === "max" && rec) view.repeatQty = Math.max(1, getMaxCraftable(rec));
+            else view.repeatQty = Number(id);
+        } else if (act === "start-recipe") {
+            const rec = D.RECIPES.find((r) => r.id === id);
+            if (!rec || getMaxCraftable(rec) <= 0) { notify("Missing Labor, Proficiency, Tool, or Materials!"); return; }
+            const rem = view.repeatQty === 0 ? 0 : Math.min(view.repeatQty, getMaxCraftable(rec));
+            state.active = { mode: "recipe", id: rec.id, remaining: rem };
+            state.progress = 0;
+            notify(`Started ${rec.name}...`);
+        } else if (act === "sel-seed") { view.selectedSeed = id; }
+        else if (act === "plant-plot") {
+            if (plantOnePlot(Number(id), false)) { saveLocal(); notify(`Planted ${D.LAND_CROPS.find((c) => c.id === view.selectedSeed).name}!`); }
+        } else if (act === "harvest-plot") {
+            if (harvestOnePlot(Number(id), false)) saveLocal();
+        } else if (act === "plant-all") {
+            let n = 0;
+            for (let i = 0; i < state.land.plots.length; i++) {
+                if (!state.land.plots[i] && plantOnePlot(i, true)) n++;
+            }
+            if (n > 0) { saveLocal(); notify(`Planted ${n}x ${D.LAND_CROPS.find((c) => c.id === view.selectedSeed).name} on your Land!`); }
+            else notify("No empty plots or missing Gold/Materials!");
+        } else if (act === "harvest-all") {
+            let n = 0;
+            for (let i = 0; i < state.land.plots.length; i++) {
+                if (harvestOnePlot(i, true)) n++;
+            }
+            if (n > 0) { saveLocal(); notify(`Harvested ${n} ready plots from your Land!`); }
+        } else if (act === "expand-land") {
+            const nxt = D.LAND_TIERS[(state.land.tier || 1) + 1];
+            if (!nxt) return;
+            if (state.gold < nxt.costGold || state.gilda < nxt.costGilda) {
+                notify(`Need ${fmtGold(nxt.costGold)} + ${nxt.costGilda} Gilda for ${nxt.name}!`);
+                return;
+            }
+            state.gold -= nxt.costGold; state.gilda -= nxt.costGilda;
+            state.land.tier = nxt.tier;
+            while (state.land.plots.length < nxt.plots) state.land.plots.push(null);
+            saveLocal();
+            notify(`Purchased ${nxt.name}! You now own ${nxt.plots} real-time plots!`);
+        } else if (act === "bag-filter") { view.bagFilter = id; }
+        else if (act === "sel-bag") { view.selectedBagItem = id; }
+        else if (act === "equip-food") { state.equippedFood = id; saveLocal(); notify(`Equipped ${itemDef(id).name} for Auto-Eat!`); }
+        else if (act === "sell-item") {
+            const def = itemDef(id), n = Math.min(state.items[id] || 0, Number(el.dataset.qty) || 1);
+            if (def.sell > 0 && n > 0) {
+                state.items[id] -= n; state.gold += n * def.sell; state.stats.totalGold += n * def.sell;
+                saveLocal(); notify(`Sold ${n}x ${def.name} for +${fmtGold(n * def.sell)}!`);
+            }
+        } else if (act === "sel-slot") { view.selectedSlot = id; }
+        else if (act === "inspect-gear") { view.selectedSlot = id; switchTab("forge"); return; }
+        else if (act === "forge-mode") { view.forgeMode = id; }
+        else if (act === "charm") { view.selectedCharm = id; }
+        else if (act === "toggle-anchor") { view.useAnchor = !view.useAnchor; }
+        else if (act === "gem-tier") { view.selectedGemTier = Number(id); }
+        else if (act === "regrade") { doRegrade(false); saveLocal(); }
+        else if (act === "auto-regrade") {
+            const target = Number(id); let t = 0;
+            while (state.gear[view.selectedSlot].grade < target && t < 40) { if (!doRegrade(true)) break; t++; }
+            saveLocal(); notify(`Auto-Regrade (${t} tries): [${D.GRADES[state.gear[view.selectedSlot].grade].name}]`);
+        } else if (act === "socket-gem") {
+            const g = state.gear[view.selectedSlot], tIdx = view.selectedGemTier, gt = D.GEM_TIERS[tIdx];
+            if ((state.items[gt.itemId] || 0) < 1) { notify(`Need 1 ${gt.name} Lunagem.`); return; }
+            let idx = g.gems.length;
+            if (idx >= D.MAX_GEMS) {
+                let lowI = -1, lowT = tIdx;
+                g.gems.forEach((v, i) => { if (v < lowT) { lowT = v; lowI = i; } });
+                if (lowI < 0) { notify(`All 6 sockets already >= ${gt.name}!`); return; }
+                idx = lowI;
+            }
+            const costG = (25 + idx * 20) * tIdx;
+            if (state.gold < costG) { notify(`Need ${fmtGold(costG)}.`); return; }
+            state.gold -= costG; state.items[gt.itemId] -= 1;
+            if (Math.random() < (D.GEM_RATES[idx] || 0.25)) { g.gems[idx] = tIdx; notify(`${gt.name} Socketed (+${gt.gs} GS)!`); }
+            else notify(`${gt.name} shattered (existing gems safe).`);
+            saveLocal();
+        } else if (act === "temper") {
+            const g = state.gear[view.selectedSlot], costG = 25 + g.temper * 12;
+            if (g.temper >= D.MAX_TEMPER || (state.items.temper || 0) < 1 || state.gold < costG) return;
+            state.gold -= costG; state.items.temper -= 1;
+            if (Math.random() < getTemperRate(g.temper)) { g.temper += 1; notify(`Temper SUCCESS (+${g.temper})!`); }
+            else notify(`Temper failed (stayed +${g.temper}).`);
+            saveLocal();
+        } else if (act === "frost") {
+            const g = state.gear[view.selectedSlot], nxt = D.LUNAFROSTS[(g.frost || 0) + 1];
+            if (!nxt || state.gold < nxt.costGold || state.honor < nxt.costHonor) return;
+            state.gold -= nxt.costGold; state.honor -= nxt.costHonor; g.frost = (g.frost || 0) + 1;
+            saveLocal(); notify(`Applied ${nxt.name} (+${nxt.gs} GS)!`);
+        } else if (act === "craft-tier") {
+            const g = state.gear[view.selectedSlot], nxt = D.GEAR_TIERS[g.tier + 1];
+            if (!nxt || state.gold < nxt.craftGold || (nxt.craftMat && (state.items[nxt.craftMat] || 0) < nxt.matQty)) { notify("Missing Gold or Materials!"); return; }
+            state.gold -= nxt.craftGold; if (nxt.craftMat) state.items[nxt.craftMat] -= nxt.matQty;
+            g.tier += 1; saveLocal(); notify(`Crafted & Equipped [${nxt.name}]!`);
+        } else if (act === "set-armor") { state.armorSet = id; saveLocal(); }
+        else if (act === "toggle-skillmgr") { view.showSkillMgr = !view.showSkillMgr; }
+        else if (act === "set-class") {
+            if (state.classKey === id && state.classPicked) { view.showSkillMgr = false; return; }
+            const fee = state.classPicked ? (150 + state.level * 25) : 0;
+            if (state.gold < fee) { notify(`Skill Manager requires ${fmtGold(fee)} to change class!`); return; }
+            state.gold -= fee;
+            state.classKey = id;
+            state.classPicked = true;
+            view.showSkillMgr = false;
+            saveLocal();
+            notify(fee > 0 ? `Respecced class to ${D.CLASSES[id].name} (-${fee}g)!` : `Selected starting class: ${D.CLASSES[id].name}!`);
+        }
+        else if (act === "toggle-boss") {
+            const b = D.BOSSES.find((x) => x.id === id);
+            if (!b || getTotalGS() < b.reqGS) return;
+            if (state.active && state.active.mode === "boss" && state.active.id === id) { state.active = null; state.combat.enemyHp = 0; }
+            else { state.active = { mode: "boss", id }; state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; state.combat.atkTimer = 0; }
+        } else if (act === "cycle-food") {
+            const idx = D.FOODS.findIndex((f) => f.id === state.equippedFood);
+            state.equippedFood = D.FOODS[(idx + 1) % D.FOODS.length].id; saveLocal();
+        } else if (act === "claim-quest") {
+            const q = D.QUESTS.find((x) => x.id === id);
+            if (!q || state.claimedQuests[id] || getQuestProgress(q) < q.target) return;
+            state.claimedQuests[id] = true; state.gold += q.rewardGold;
+            state.items[q.rewardItem] = (state.items[q.rewardItem] || 0) + q.rewardQty;
+            saveLocal(); notify(`Quest Claimed! +${q.rewardGold}g + ${q.rewardQty}x ${itemDef(q.rewardItem).name}`);
+        } else if (act === "prestige") {
+            if (getTotalGS() < 6000) return;
+            if (!view.prestigeConfirm) { view.prestigeConfirm = true; notify("Click Fresh Start AGAIN to confirm!"); }
+            else {
+                const keep = { relics: state.relics, prestige: (state.prestige || 0) + 1, name: state.playerName, cls: state.classKey, armor: state.armorSet, kit: state.starterKit };
+                state = defaultState();
+                Object.assign(state, { relics: keep.relics, prestige: keep.prestige, playerName: keep.name, classKey: keep.cls, classPicked: true, armorSet: keep.armor, starterKit: keep.kit, characterCreated: false });
+                view.prestigeConfirm = false; saveLocal(); syncCloudNow(true);
+                openCharCreate();
+            }
+        } else if (act === "hard-reset") {
+            if (!view.resetConfirm) { view.resetConfirm = true; notify("Click Reset Save AGAIN to confirm!"); }
+            else {
+                state = defaultState();
+                view.resetConfirm = false;
+                saveLocal();
+                notify("New Character started!");
+                openCharCreate();
+            }
+        } else if (act === "buy") {
+            const it = D.SHOP_ITEMS.find((x) => x.id === id), qty = Number(el.dataset.qty) || 1;
+            if (!it || state.gold < it.costGold * qty || state.gilda < it.costGilda * qty || state.honor < it.costHonor * qty) { notify("Not enough currency!"); return; }
+            state.gold -= it.costGold * qty; state.gilda -= it.costGilda * qty; state.honor -= it.costHonor * qty;
+            state.items[it.id] = (state.items[it.id] || 0) + qty; saveLocal(); notify(`Bought ${qty}x ${it.name}`);
+        } else if (act === "upgrade") {
+            const u = D.UPGRADES.find((x) => x.id === id), lvl = state.upgrades[id] || 0;
+            if (!u || lvl >= u.max) return;
+            const cost = getUpgradeCost(u);
+            if (state.gold < cost) { notify(`Need ${fmtGold(cost)}.`); return; }
+            state.gold -= cost; state.upgrades[id] = lvl + 1; saveLocal(); notify(`Upgraded ${u.name} to Lv.${lvl + 1}!`);
+        } else if (act === "sync-now") {
+            saveLocal(); await syncCloudNow(true); await refreshLeaderboard();
+        } else if (act === "refresh-lb") { await refreshLeaderboard(); }
+
+        renderChrome();
+        renderMain();
+    });
+
+    function doRegrade(silent) {
+        const g = state.gear[view.selectedSlot];
+        if (!g || g.grade >= 10) return false;
+        const gr = D.GRADES[g.grade];
+        if ((state.items.scroll || 0) < 1 || state.gold < gr.cost) { if (!silent) notify("Need 1 Scroll + Gold."); return false; }
+        if (view.selectedCharm !== "none" && (state.items[view.selectedCharm] || 0) < 1) { view.selectedCharm = "none"; return false; }
+        if (view.useAnchor && gr.brk && (state.items.anchor || 0) < 1) { view.useAnchor = false; return false; }
+        state.gold -= gr.cost; state.items.scroll -= 1;
+        if (view.selectedCharm !== "none") state.items[view.selectedCharm] -= 1;
+        if (view.useAnchor && gr.brk) state.items.anchor -= 1;
+        const odds = getRegradeOdds(g.grade), roll = Math.random();
+        if (roll < odds.great && g.grade + 2 <= 10) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
+        else if (roll < odds.succ) { g.grade += 1; if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
+        else if (odds.canBrk) { g.grade = 3; if (!silent) notify("CRYSTALLIZED back to [Arcane]!"); }
+        else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) notify(`Downgraded to [${D.GRADES[g.grade].name}].`); }
+        else if (!silent) notify(`Regrade failed (stayed [${gr.name}]).`);
+        return true;
+    }
+
+    // ---------- 500ms Game Loop ----------
+    let saveTick = 0, cloudTick = 0;
+    setInterval(() => {
+        const sec = 0.5;
+        state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * sec);
+
+        if (state.event.id && state.event.remaining > 0) {
+            state.event.remaining -= sec;
+            if (state.event.remaining <= 0) { state.event = { id: null, remaining: 0, cooldown: 160 }; notify("Server Event ended."); }
+        } else {
+            state.event.cooldown = (state.event.cooldown || 95) - sec;
+            if (state.event.cooldown <= 0) {
+                const ev = D.EVENTS[Math.floor(Math.random() * D.EVENTS.length)];
+                state.event = { id: ev.id, remaining: ev.dur, cooldown: 160 };
+                notify(`LIVE EVENT STARTED: ${ev.name}!`);
+            }
+        }
+
+        const { maxHp, dps, dr } = getCombatStats();
+        let refreshMain = false;
+
+        if (state.active && state.active.mode === "recipe") {
+            const rec = D.RECIPES.find((r) => r.id === state.active.id);
+            if (!rec) { state.active = null; }
+            else if (getMaxCraftable(rec) <= 0) {
+                state.active = null; state.progress = 0;
+                notify(`Stopped ${rec.name}: out of Labor or Materials.`);
+                refreshMain = true;
+            } else {
+                const dur = getRecipeSec(rec);
+                state.progress += sec;
+                if (state.progress >= dur) {
+                    state.progress -= dur;
+                    completeRecipe(rec, false);
+                    if (state.active.remaining > 0) {
+                        state.active.remaining -= 1;
+                        if (state.active.remaining <= 0) { state.active = null; state.progress = 0; }
+                    }
+                    refreshMain = true;
+                }
+            }
+            state.combat.hp = Math.min(maxHp, state.combat.hp + maxHp * 0.10 * sec);
+        } else if (state.active && state.active.mode === "boss") {
+            const b = D.BOSSES.find((x) => x.id === state.active.id);
+            if (b) {
+                if (state.combat.enemyHp <= 0) { state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; }
+                state.combat.enemyHp -= dps * sec;
+                state.combat.atkTimer = (state.combat.atkTimer || 0) + sec;
+                if (state.combat.atkTimer >= 2.0) {
+                    state.combat.atkTimer -= 2.0;
+                    state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
+                    tryAutoEat(maxHp, false);
+                    if (state.combat.hp <= 0) { state.combat.hp = maxHp; state.active = null; notify(`Defeated by ${b.name}! Cook more food.`); }
+                }
+                if (state.active && state.combat.enemyHp <= 0) { awardBossKill(b, false); state.combat.enemyHp = b.hp; }
+                refreshMain = (view.tab === "combat");
+            }
+        } else {
+            state.combat.hp = Math.min(maxHp, state.combat.hp + maxHp * 0.12 * sec);
+        }
+
+        renderChrome();
+        if ((refreshMain || view.tab === "land") && view.tab !== "leaderboard" && document.activeElement?.tagName !== "INPUT") renderMain();
+
+        saveTick += sec; if (saveTick >= 10) { saveTick = 0; saveLocal(); }
+        cloudTick += sec; if (cloudTick >= 30) { cloudTick = 0; syncCloudNow(false); }
+    }, 500);
+
+    window.addEventListener("online", () => { notify("Back online — syncing with Discord Cloud..."); syncCloudNow(false); });
+    window.addEventListener("offline", () => { Cloud.setOffline(); renderDiscordHeader(); notify("Offline mode — saving locally!"); });
+    window.addEventListener("beforeunload", () => saveLocal());
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+    // Native ArcheAge Rich Hover Tooltip for Gear Slots
+    const ttEl = document.getElementById("aa-tooltip");
+    function buildGearTooltip(key) {
+        const sl = D.GEAR_SLOTS.find((s) => s.key === key);
+        const g = state.gear[key];
+        if (!sl || !g) return "";
+        const gr = D.GRADES[g.grade], tr = D.GEAR_TIERS[g.tier], fr = D.LUNAFROSTS[g.frost || 0];
+        const baseGS = Math.round(gr.gs * tr.gsMul * sl.gsMul);
+        const totalGS = getSlotGS(key);
+        const modGS = totalGS - baseGS;
+        const setB = getSetBonus();
+        const gemsHtml = (g.gems || []).length
+            ? (g.gems || []).map((tIdx) => {
+                const gt = D.GEM_TIERS[tIdx];
+                return `<div class="tt-gem"><img src="${itemDef(gt.itemId).icon}" alt="" /><span>${gt.name} Lunagem (+${gt.gs} GS)</span></div>`;
+            }).join("")
+            : `<div class="muted">No Lunagems socketed (0/6)</div>`;
+
+        return `
+            <div class="tt-hdr">
+                ${framedIc(gearIcon(key, g.tier), g.grade, 44)}
+                <div>
+                    <div class="muted">${setB.name} Equipment</div>
+                    <div style="color:${gr.color};font-weight:700">${gr.name}</div>
+                    <div style="color:${gr.color};font-weight:700">${tr.name} ${sl.label}</div>
+                </div>
+            </div>
+            <div class="tt-sec">
+                <div>Slot: <b>${sl.label}</b> &nbsp;•&nbsp; Tier ${g.tier}/7</div>
+                <div>Tempering: <span class="cyan">+${g.temper} / ${D.MAX_TEMPER}</span> (+${g.temper * D.TEMPER_GS} GS)</div>
+                ${fr.gs > 0 ? `<div class="green">Lunafrost: ${fr.name} (+${fr.gs} GS)</div>` : ""}
+            </div>
+            <div class="tt-sec">${gemsHtml}</div>
+            <div class="tt-sec">
+                ${g.grade >= 10 ? '<div class="gold" style="font-weight:700">Max Grade</div>' : ""}
+                <div class="muted">Equipment Points (Base + Modifications)</div>
+                <div style="font-weight:700">${totalGS} (${baseGS} + ${modGS})</div>
+            </div>
+            <div class="tt-sec">
+                <div class="muted">Equip effect</div>
+                <div style="font-weight:600">${setB.name} Set (Equipped)</div>
+                <div class="green">${setB.bonus}</div>
+            </div>`;
+    }
+
+    function buildUpgradeTooltip(uId) {
+        const u = D.UPGRADES.find((x) => x.id === uId);
+        if (!u) return "";
+        const cur = state.upgrades[u.id] || 0;
+        const nxt = Math.min(u.max, cur + 1);
+        const isMax = cur >= u.max;
+        let lines = "";
+        if (u.id === "patron") {
+            const cLP = 5000 + cur * 500, nLP = 5000 + nxt * 500;
+            const cReg = (2.0 + cur * 0.75).toFixed(2), nReg = (2.0 + nxt * 0.75).toFixed(2);
+            lines = `<div>Max Labor: <b>${fmtNum(cLP)}</b>${isMax ? "" : ` → <span class="green">${fmtNum(nLP)}</span>`}</div>
+                     <div>Base Regen: <b>${cReg}/s</b>${isMax ? "" : ` → <span class="green">${nReg}/s</span>`}</div>`;
+        } else if (u.id === "fishing_boat") {
+            const cSpd = Math.round((1 - Math.pow(0.93, cur)) * 100), nSpd = Math.round((1 - Math.pow(0.93, nxt)) * 100);
+            lines = `<div>Fishing Time: <b>-${cSpd}%</b>${isMax ? "" : ` → <span class="green">-${nSpd}%</span>`}</div>
+                     <div>Fishing Gold: <b>+${cur * 10}%</b>${isMax ? "" : ` → <span class="green">+${nxt * 10}%</span>`}</div>`;
+        } else if (u.id === "hauler") {
+            const cSpd = Math.round((1 - Math.pow(0.93, cur)) * 100), nSpd = Math.round((1 - Math.pow(0.93, nxt)) * 100);
+            lines = `<div>Commerce Time: <b>-${cSpd}%</b>${isMax ? "" : ` → <span class="green">-${nSpd}%</span>`}</div>
+                     <div>Commerce Gold: <b>+${cur * 15}%</b>${isMax ? "" : ` → <span class="green">+${nxt * 15}%</span>`}</div>`;
+        } else if (u.id === "dawndrop") {
+            const cSpd = Math.round((1 - Math.pow(0.94, cur)) * 100), nSpd = Math.round((1 - Math.pow(0.94, nxt)) * 100);
+            lines = `<div>Craft/Gather Time: <b>-${cSpd}%</b>${isMax ? "" : ` → <span class="green">-${nSpd}%</span>`}</div>
+                     <div>All Prof XP: <b>+${cur * 12}%</b>${isMax ? "" : ` → <span class="green">+${nxt * 12}%</span>`}</div>`;
+        }
+        return `
+            <div class="tt-hdr">
+                <img src="${u.icon}" style="border-color:var(--cyan)" alt="" />
+                <div>
+                    <div class="cyan" style="font-weight:700">${u.name}</div>
+                    <div class="muted">Permanent Upgrade • Lv.${cur} / ${u.max}</div>
+                </div>
+            </div>
+            <div class="tt-sec">
+                <div class="muted" style="margin-bottom:4px">${isMax ? "Current Bonus (MAX):" : `Next Level (Lv.${cur} → Lv.${nxt}):`}</div>
+                ${lines}
+            </div>
+            <div class="tt-sec">
+                <div class="gold" style="font-weight:700">${isMax ? "MAX LEVEL REACHED" : `Upgrade Cost: ${fmtGold(getUpgradeCost(u))}`}</div>
+            </div>`;
+    }
+
+    document.getElementById("main-content").addEventListener("mousemove", (e) => {
+        const gTarget = e.target.closest("[data-tt-gear]");
+        const uTarget = e.target.closest("[data-tt-upg]");
+        if (!gTarget && !uTarget) { ttEl.classList.add("hidden"); return; }
+        ttEl.innerHTML = gTarget ? buildGearTooltip(gTarget.dataset.ttGear) : buildUpgradeTooltip(uTarget.dataset.ttUpg);
+        ttEl.classList.remove("hidden");
+        const x = Math.min(window.innerWidth - 295, e.clientX + 16);
+        const y = Math.min(window.innerHeight - ttEl.offsetHeight - 12, Math.max(10, e.clientY - 20));
+        ttEl.style.left = `${x}px`;
+        ttEl.style.top = `${y}px`;
+    });
+    document.getElementById("main-content").addEventListener("mouseleave", () => ttEl.classList.add("hidden"));
+
+    // Boot (Offline-first + Discord Auto-Sync + Character Creation)
+    async function boot() {
+        loadLocal();
+        renderChrome();
+        renderMain();
+
+        const user = await Cloud.checkSession();
+        if (user) {
+            const cloudRes = await Cloud.loadFromCloud();
+            if (cloudRes.ok && cloudRes.state) {
+                const cloudMerged = mergeState(cloudRes.state);
+                const cloudNewer = (cloudRes.updatedAt || 0) >= (state.lastSavedAt || 0);
+                if (!state.characterCreated || (cloudMerged.characterCreated && cloudNewer)) {
+                    state = cloudMerged;
+                    saveLocal();
+                    notify(`Loaded Discord Cloud save for ${state.playerName}!`);
+                }
+            } else if (state.characterCreated) {
+                syncCloudNow(false);
+            }
+        }
+
+        if (!state.characterCreated) {
+            openCharCreate();
+        } else {
+            processOfflineProgress();
+        }
+        renderChrome();
+        renderMain();
+        if (user && state.characterCreated) syncCloudNow(false);
+    }
+
+    boot();
+})();

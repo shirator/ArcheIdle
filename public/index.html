@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArcheAge Idle — Folio Edition</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#d9844c" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="page-layout">
+    <!-- Left Widescreen Sidebar: Live Goal, Completion & Activity Log -->
+    <aside class="side-panel" id="side-left">
+      <div class="side-card">
+        <div class="side-title gold">Current Objective</div>
+        <div id="side-quest">Loading...</div>
+      </div>
+      <div class="side-card">
+        <div class="side-title cyan">Account Completion</div>
+        <div id="side-completion"></div>
+      </div>
+      <div class="side-card" style="flex:1;display:flex;flex-direction:column;min-height:180px">
+        <div class="side-title">Activity Log</div>
+        <div class="side-log" id="side-log"></div>
+      </div>
+    </aside>
+
+    <div class="aa-window">
+    <!-- Minimal Native Top Bar -->
+    <header class="aa-titlebar">
+      <div class="tb-left">
+        <button class="tb-pill" id="btn-drink-lp" title="Drink Worker's Compensation (+1,000 LP)">
+          <img src="icons/workers_comp.png" alt="" /> <span id="lbl-lp-pots">+1k LP (0)</span>
+        </button>
+        <div class="tb-gs" id="lbl-gs">GS 0</div>
+      </div>
+      <div class="tb-title">ArcheAge Idle</div>
+      <div class="tb-right" id="discord-area">
+        <a class="discord-btn" href="/api/auth/discord" id="btn-discord-login" title="Sign in with Discord for automatic Cloud Save & Global Ranking">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+          <span>Login with Discord</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Live Server Event Strip (only highlighted when live) -->
+    <div class="aa-eventbar hidden" id="event-banner">
+      <span id="event-text"></span>
+      <button class="btn btn-copper btn-xs" id="event-go-btn">Go Now →</button>
+    </div>
+
+    <!-- Main Dynamic Workspace -->
+    <main class="aa-body" id="main-content"></main>
+
+    <!-- Bottom Running Task Box (Just like SheoixAge!) -->
+    <section class="aa-taskbar">
+      <div class="task-top">
+        <span class="task-title" id="task-title">No task running</span>
+        <button class="btn btn-xs btn-danger hidden" id="btn-stop-task">Stop</button>
+      </div>
+      <div class="task-track"><div class="task-fill" id="task-fill"></div></div>
+      <div class="task-sub" id="task-sub">Pick an activity from a proficiency page.</div>
+    </section>
+
+    <!-- Native ArcheAge Footer HUD -->
+    <footer class="aa-footer">
+      <div class="foot-left">
+        <div class="foot-lv-row">
+          <span class="foot-lv" id="foot-lv">Lv1</span>
+          <span class="foot-xp" id="foot-xp">0.00%</span>
+          <span class="foot-labor" id="foot-labor">Labor 2,000 / 5,000</span>
+        </div>
+        <div class="labor-track"><div class="labor-fill" id="labor-fill"></div></div>
+      </div>
+
+      <nav class="foot-nav" id="foot-nav">
+        <button class="nav-ic active" data-tab="profs" title="Proficiencies & Folio">
+          <img src="icons/prof_handicrafts.png" alt="Proficiencies" /><span>Skills</span>
+        </button>
+        <button class="nav-ic" data-tab="land" title="Real-Time Land & Farming Plots">
+          <img src="icons/scarecrow.png" alt="Land" /><span>Land</span>
+        </button>
+        <button class="nav-ic" data-tab="bag" title="Inventory Bag & Relics">
+          <img src="icons/coinpurse.png" alt="Bag" /><span>Bag</span>
+        </button>
+        <button class="nav-ic" data-tab="char" title="Character Sheet & Equipped Gear">
+          <img src="icons/head.png" alt="Character" /><span>Char</span>
+        </button>
+        <button class="nav-ic" data-tab="forge" title="Gear & Forge (Regrade, Lunagems, Craft)">
+          <img src="icons/weapon.png" alt="Forge" /><span>Forge</span>
+        </button>
+        <button class="nav-ic" data-tab="combat" title="Combat & World Bosses (0 Labor)">
+          <img src="icons/boss.png" alt="Combat" /><span>Combat</span>
+        </button>
+        <button class="nav-ic" data-tab="quests" title="Story Quests & Fresh Start">
+          <img src="icons/scroll.png" alt="Quests" /><span>Quests</span>
+        </button>
+        <button class="nav-ic" data-tab="shop" title="General Merchant & Upgrades">
+          <img src="icons/tradepack.png" alt="Shop" /><span>Shop</span>
+        </button>
+        <button class="nav-ic" data-tab="leaderboard" title="Global Leaderboard & Rankings">
+          <img src="icons/gilda_star.png" alt="Rank" /><span>Rank</span>
+        </button>
+      </nav>
+
+      <div class="foot-right">
+        <div class="coins-row" id="foot-coins">
+          <span class="coin-val">40</span><span class="coin-dot gold-dot"></span>
+          <span class="coin-val">00</span><span class="coin-dot silver-dot"></span>
+          <span class="coin-val">00</span><span class="coin-dot copper-dot"></span>
+        </div>
+        <div class="foot-sub-curr" id="foot-curr">Gilda: 2 • Honor: 100</div>
+      </div>
+    </footer>
+  </div>
+
+    <!-- Right Widescreen Sidebar: Quick Guide & Reference -->
+    <aside class="side-panel" id="side-right">
+      <div class="side-card">
+        <div class="side-title" style="color:var(--copper)">How Progression Works</div>
+        <div class="guide-item"><b>Codependent Skills:</b> Click any missing material inside a recipe to jump straight to its source proficiency.</div>
+        <div class="guide-item"><b>Fishing Rods:</b> Craft higher rods in <i>Handicrafts</i> (needs Carpentry, Metalwork, Tailoring & Alchemy) to unlock Saltwater & Sunfish.</div>
+      </div>
+      <div class="side-card">
+        <div class="side-title gold">Gear & Forge Rules</div>
+        <div class="guide-item"><b>Tier Craft:</b> Upgrading <i>Quest → Erenor</i> <b>keeps</b> your Grade, Temper, Lunagems & Lunafrost intact!</div>
+        <div class="guide-item"><b>Regrade:</b> Safe up to Heroic. Use <b>Anchor Emblems</b> at Celestial+ to prevent Crystallization.</div>
+        <div class="guide-item"><b>Lunagems:</b> Existing gems never break. Full slots auto-upgrade the lowest tier gem.</div>
+      </div>
+      <div class="side-card">
+        <div class="side-title purple">Currencies & Events</div>
+        <div class="guide-item"><b>Labor:</b> 1 LP = 1 base Prof. Low LP? Cook fish & farm <b>Combat (0 LP)</b>!</div>
+        <div class="guide-item"><b>Honor:</b> Combat → Lunafrosts & Lunagems.</div>
+        <div class="guide-item"><b>Gilda:</b> Overseas Commerce & Bosses → Anchors & T2/T3 Gems.</div>
+        <div class="guide-item" id="side-event-timer" style="margin-top:6px;color:var(--gold)">Next Event: --</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Character Creation Wizard Modal -->
+  <div class="modal-backdrop hidden" id="char-create-modal">
+    <div class="cc-card" id="cc-card-body"></div>
+  </div>
+
+  <!-- Offline Progress Welcome-Back Modal -->
+  <div class="modal-backdrop hidden" id="offline-modal">
+    <div class="modal-card">
+      <h2>Welcome Back (Offline Progress)</h2>
+      <p id="offline-summary"></p>
+      <button class="btn btn-copper" id="offline-close-btn">Collect & Continue</button>
+    </div>
+  </div>
+
+  <!-- Native ArcheAge Rich Item Tooltip -->
+  <div class="aa-tooltip hidden" id="aa-tooltip"></div>
+
+  <script src="./data.js"></script>
+  <script src="./cloud.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
