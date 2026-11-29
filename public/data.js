@@ -316,24 +316,24 @@ window.AA_DATA = {
     ],
 
     SHOP_ITEMS: [
-        { id: "workers_comp", name: "Worker's Comp (+1k LP)", costGold: 120, costGilda: 0, costHonor: 0    },
-        { id: "scroll",       name: "Regrade Scroll",         costGold: 55,  costGilda: 0, costHonor: 0    },
-        { id: "yellow_charm", name: "Yellow Charm (1.5x)",    costGold: 120, costGilda: 0, costHonor: 0    },
-        { id: "red_charm",    name: "Red Charm (2.0x)",       costGold: 340, costGilda: 0, costHonor: 0    },
-        { id: "anchor",       name: "Anchor Emblem (NoBrk)",  costGold: 550, costGilda: 3, costHonor: 0    },
-        { id: "temper",       name: "Solar/Lunar Temper",     costGold: 85,  costGilda: 0, costHonor: 0    },
-        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 90,  costGilda: 0, costHonor: 180  },
-        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 320, costGilda: 2, costHonor: 550  },
-        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 950, costGilda: 6, costHonor: 1500 },
+        { id: "workers_comp", name: "Worker's Comp (+1k LP)", costGold: 450,  costGilda: 0,  costHonor: 0    },
+        { id: "scroll",       name: "Regrade Scroll",         costGold: 150,  costGilda: 0,  costHonor: 0    },
+        { id: "yellow_charm", name: "Yellow Charm (1.5x)",    costGold: 450,  costGilda: 0,  costHonor: 0    },
+        { id: "red_charm",    name: "Red Charm (2.0x)",       costGold: 1600, costGilda: 2,  costHonor: 0    },
+        { id: "anchor",       name: "Anchor Emblem (NoBrk)",  costGold: 2800, costGilda: 8,  costHonor: 0    },
+        { id: "temper",       name: "Solar/Lunar Temper",     costGold: 280,  costGilda: 0,  costHonor: 0    },
+        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 250,  costGilda: 0,  costHonor: 350  },
+        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 1100, costGilda: 5,  costHonor: 1200 },
+        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 3800, costGilda: 15, costHonor: 3500 },
     ],
 
     // Real-Time Land Ownership & Crop Plots (grows offline via Date.now()!)
     LAND_TIERS: [
         null,
-        { tier: 1, name: "8x8 Scarecrow Garden",     plots: 2,  costGold: 0,    costGilda: 0,  desc: "Starter garden plot (2 real-time slots)." },
-        { tier: 2, name: "16x16 Scarecrow Farm",     plots: 6,  costGold: 350,  costGilda: 2,  desc: "6 total plots + unlocks Aged Cheese Larders!" },
-        { tier: 3, name: "24x24 Gazebo Farm",        plots: 12, costGold: 1800, costGilda: 10, desc: "12 total plots for large-scale Pack & Tree farming." },
-        { tier: 4, name: "28x28 Upgraded Farmhouse", plots: 18, costGold: 6500, costGilda: 25, desc: "Max 18 plots! Full ArcheAge estate." },
+        { tier: 1, name: "8x8 Scarecrow Garden",     plots: 2,  costGold: 0,     costGilda: 0,  desc: "Starter garden plot (2 real-time slots)." },
+        { tier: 2, name: "16x16 Scarecrow Farm",     plots: 6,  costGold: 900,   costGilda: 5,  desc: "6 total plots + unlocks Aged Cheese Larders!" },
+        { tier: 3, name: "24x24 Gazebo Farm",        plots: 12, costGold: 4500,  costGilda: 20, desc: "12 total plots for large-scale Pack & Tree farming." },
+        { tier: 4, name: "28x28 Upgraded Farmhouse", plots: 18, costGold: 18000, costGilda: 60, desc: "Max 18 plots! Full ArcheAge estate." },
     ],
 
     LAND_CROPS: [
@@ -346,10 +346,10 @@ window.AA_DATA = {
     ],
 
     UPGRADES: [
-        { id: "patron",       name: "Patron & Bed",      icon: "icons/workers_comp.png",  max: 10, base: 220, mul: 2.00, perk: "+500 Max LP & +0.75 LP/sec per level" },
-        { id: "fishing_boat", name: "Fishing Boat",      icon: "icons/prof_fishing.png",  max: 8,  base: 450, mul: 2.10, perk: "-7% Fishing Time & +10% Fishing Gold per level" },
-        { id: "hauler",       name: "Freighter Hauler",  icon: "icons/prof_commerce.png", max: 8,  base: 550, mul: 2.10, perk: "-7% Commerce Time & +15% Commerce Gold per level" },
-        { id: "dawndrop",     name: "Dawnsdrop Gear",    icon: "icons/prof_handicrafts.png", max: 8, base: 400, mul: 2.00, perk: "-6% Craft/Gather Time & +12% Prof XP per level" },
+        { id: "patron",       name: "Patron & Bed",      icon: "icons/workers_comp.png",  max: 10, base: 600,  mul: 2.15, perk: "+500 Max LP & +0.75 LP/sec per level" },
+        { id: "fishing_boat", name: "Fishing Boat",      icon: "icons/prof_fishing.png",  max: 8,  base: 1800, mul: 2.20, perk: "-7% Fishing Time & +10% Fishing Gold per level" },
+        { id: "hauler",       name: "Freighter Hauler",  icon: "icons/prof_commerce.png", max: 8,  base: 2200, mul: 2.20, perk: "-7% Commerce Time & +15% Commerce Gold per level" },
+        { id: "dawndrop",     name: "Dawnsdrop Gear",    icon: "icons/prof_handicrafts.png", max: 8, base: 1200, mul: 2.15, perk: "-6% Craft/Gather Time & +12% Prof XP per level" },
     ],
 
     // Character Creation Starting Proficiency Kits
