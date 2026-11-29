@@ -1146,7 +1146,7 @@
                     <div style="font-weight:600;font-size:12.5px">${d.name} <span class="muted">(${Math.min(val, d.target)}/${d.target})</span></div>
                     <div class="cyan" style="font-size:11px">+${d.rewardGold}g • +${d.rewardGilda} Gilda • +${d.rewardHonor}H • +${d.rewardQty}x ${itemDef(d.rewardItem).name}</div>
                 </div>
-                <button class="btn btn-xs ${claimed ? "" : done ? "btn-green" : ""}" data-act="claim-daily" data-id="${d.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "Done" : done ? "Claim" : "In Prog"}</button>
+                <button class="btn btn-xs ${claimed ? "btn-done" : done ? "btn-green" : "btn-prog"}" data-act="claim-daily" data-id="${d.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "✓ Done" : done ? "Claim" : "In Prog"}</button>
             </div>`;
         }).join("");
 
@@ -1157,7 +1157,7 @@
                     <div style="font-weight:600;font-size:13px">${q.name} <span class="muted">(${Math.min(val, q.target)}/${q.target})</span></div>
                     <div class="gold" style="font-size:11.5px">+${q.rewardGold}g + ${q.rewardQty}x ${itemDef(q.rewardItem).name}</div>
                 </div>
-                <button class="btn btn-xs ${claimed ? "" : done ? "btn-green" : ""}" data-act="claim-quest" data-id="${q.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "Done" : done ? "Claim" : "Locked"}</button>
+                <button class="btn btn-xs ${claimed ? "btn-done" : done ? "btn-green" : val > 0 ? "btn-prog" : "btn-locked"}" data-act="claim-quest" data-id="${q.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "✓ Done" : done ? "Claim" : val > 0 ? "In Prog" : "Locked"}</button>
             </div>`;
         }).join("");
 
