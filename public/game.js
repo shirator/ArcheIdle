@@ -314,9 +314,11 @@
         if (rec.prof === "mining") {
             if ((state.items.pickaxe_2 || 0) > 0 && getToolDur("pickaxe_2") > 0) sec *= 0.70;
             else if ((state.items.pickaxe_1 || 0) > 0 && getToolDur("pickaxe_1") > 0) sec *= 0.85;
+            sec *= Math.pow(0.94, state.upgrades.dawndrop || 0);
         } else if (rec.prof === "logging") {
             if ((state.items.axe_2 || 0) > 0 && getToolDur("axe_2") > 0) sec *= 0.70;
             else if ((state.items.axe_1 || 0) > 0 && getToolDur("axe_1") > 0) sec *= 0.85;
+            sec *= Math.pow(0.94, state.upgrades.dawndrop || 0);
         } else if (rec.prof === "fishing") {
             sec *= Math.pow(0.93, state.upgrades.fishing_boat || 0);
             if ((state.items.rod_ultimate || 0) > 0 && getToolDur("rod_ultimate") > 0) sec *= 0.75;
