@@ -64,10 +64,10 @@ window.AA_DATA = {
     },
 
     CLASSES: {
-        darkrunner:  { name: "Darkrunner",  trees: "Battlerage / Shadowplay / Auramancy", bonus: "+20% Combat DPS & +10% Atk Spd",       bossMul: 1.20, goldMul: 1.00, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00 },
-        spellsinger: { name: "Spellsinger", trees: "Sorcery / Songcraft / Shadowplay",    bonus: "+18% Rare/Relic Drops & +12% DPS",     bossMul: 1.12, goldMul: 1.00, dropMul: 1.18, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00 },
-        primeval:    { name: "Primeval",    trees: "Archery / Shadowplay / Auramancy",    bonus: "+15% All Gold & -10% Skill Time",      bossMul: 1.06, goldMul: 1.15, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 0.90 },
-        cleric:      { name: "Cleric",      trees: "Vitalism / Auramancy / Songcraft",    bonus: "+25% HP, +25% Honor & +25% Food Heal", bossMul: 1.04, goldMul: 1.00, dropMul: 1.00, honorMul: 1.25, hpMul: 1.25, healMul: 1.25, timeMul: 1.00 },
+        darkrunner:  { name: "Darkrunner",  trees: "Battlerage / Shadowplay / Auramancy", bonus: "+20% DPS & 22% Crit (2x Hit)",         bossMul: 1.20, goldMul: 1.00, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0.22, burstChance: 0,    evasion: 0,    regenPct: 0    },
+        spellsinger: { name: "Spellsinger", trees: "Sorcery / Songcraft / Shadowplay",    bonus: "+18% Rare Drops & 18% Meteor (2.4x)",  bossMul: 1.12, goldMul: 1.00, dropMul: 1.18, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0,    burstChance: 0.18, evasion: 0,    regenPct: 0    },
+        primeval:    { name: "Primeval",    trees: "Archery / Shadowplay / Auramancy",    bonus: "+15% Gold, -10% Time & 20% Dodge",     bossMul: 1.06, goldMul: 1.15, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 0.90, critChance: 0,    burstChance: 0,    evasion: 0.20, regenPct: 0    },
+        cleric:      { name: "Cleric",      trees: "Vitalism / Auramancy / Songcraft",    bonus: "+25% HP/Honor & 4% HP Regen/2s",       bossMul: 1.04, goldMul: 1.00, dropMul: 1.00, honorMul: 1.25, hpMul: 1.25, healMul: 1.25, timeMul: 1.00, critChance: 0,    burstChance: 0,    evasion: 0,    regenPct: 0.04 },
     },
 
     GEAR_SLOTS: [
@@ -286,7 +286,7 @@ window.AA_DATA = {
         { id: "outlaws",   icon: "icons/weapon.png", name: "Outlaw Camp (Mob)",   reqGS: 0,     hp: 200,   atk: 20,  goldMin: 6,    goldMax: 11,   honor: 35,   gilda: 0,  dropScroll: 0.10, dropTemper: 0.10 },
         { id: "serpentis", icon: "icons/boss.png",   name: "Serpentis (Dungeon)", reqGS: 1200,  hp: 560,   atk: 48,  goldMin: 16,   goldMax: 26,   honor: 80,   gilda: 1,  dropScroll: 0.18, dropTemper: 0.20 },
         { id: "hanure",    icon: "icons/boss.png",   name: "Hanure the Hunter",   reqGS: 2200,  hp: 1200,  atk: 85,  goldMin: 32,   goldMax: 52,   honor: 150,  gilda: 1,  dropScroll: 0.26, dropTemper: 0.30, relicName: "Hanure's Fang",     relicBonus: "+15% Prof XP",      relicChance: 0.05 },
-        { id: "morpheus",  icon: "icons/boss.png",   name: "Captain Morpheus",    reqGS: 4000,  hp: 2500,  atk: 155, goldMin: 70,   goldMax: 110,  honor: 320,  gilda: 2,  dropScroll: 0.38, dropTemper: 0.42, relicName: "Searing Oath",      relicBonus: "+10% Regrade Luck", relicChance: 0.04 },
+        { id: "morpheus",  icon: "icons/boss.png",   name: "Captain Morpheus",    reqGS: 4000,  hp: 2500,  atk: 155, goldMin: 70,   goldMax: 110,  honor: 320,  gilda: 2,  dropScroll: 0.38, dropTemper: 0.42, relicName: "Searing Oath",      relicBonus: "1.10x Regrade Rate", relicChance: 0.04 },
         { id: "nazar",     icon: "icons/boss.png",   name: "Nazar (Abyssal)",     reqGS: 6500,  hp: 4600,  atk: 250, goldMin: 140,  goldMax: 210,  honor: 600,  gilda: 4,  dropScroll: 0.52, dropTemper: 0.56, relicName: "Nazar's Crown",     relicBonus: "+20% Labor Regen",  relicChance: 0.04 },
         { id: "kraken",    icon: "icons/boss.png",   name: "Kraken",              reqGS: 9500,  hp: 8200,  atk: 400, goldMin: 280,  goldMax: 420,  honor: 1150, gilda: 8,  dropScroll: 0.70, dropTemper: 0.75, relicName: "Kraken's Scepter",  relicBonus: "+25% Combat DPS",   relicChance: 0.03 },
         { id: "reddragon", icon: "icons/boss.png",   name: "Red Dragon",          reqGS: 13500, hp: 14000, atk: 620, goldMin: 550,  goldMax: 820,  honor: 2100, gilda: 14, dropScroll: 0.90, dropTemper: 0.95, relicName: "Red Dragon Glider", relicBonus: "+30% Commerce",     relicChance: 0.03 },
@@ -296,8 +296,10 @@ window.AA_DATA = {
     EVENTS: [
         { id: "war_auroria",    name: "Auroria At War (+50% Combat & Larceny Gold)", dur: 90, tab: "combat" },
         { id: "sunfish_frenzy", name: "Sunfish Frenzy (2x Fishing Gold & Fish!)",    dur: 90, tab: "folio", prof: "fishing" },
-        { id: "regrade_event",  name: "Regrade Festival (+15% Regrade Chance!)",     dur: 90, tab: "forge" },
+        { id: "regrade_event",  name: "Regrade Festival (+20% Regrade Rate!)",       dur: 90, tab: "forge" },
         { id: "trade_boom",     name: "Trade Boom (+40% Commerce Gold!)",            dur: 90, tab: "folio", prof: "commerce" },
+        { id: "crimson_rift",   name: "Crimson Rift Raid (2x Combat Honor & Drops!)",dur: 90, tab: "combat" },
+        { id: "abyssal_attack", name: "Abyssal Attack (2x Gilda from Bosses & Packs!)", dur: 90, tab: "combat" },
     ],
 
     QUESTS: [
@@ -400,5 +402,27 @@ window.AA_DATA = {
             items: { azalea: 10, cotton: 10, grain: 10 },
             startTab: "land",
         },
+    ],
+
+    // Blue Salt Brotherhood Dailies (3 picked per UTC day)
+    DAILY_POOL: [
+        { id: "d_crafts",   name: "Blue Salt Artisan: Complete 20 Skill Actions",  stat: "actions",  target: 20, rewardGold: 120, rewardGilda: 2, rewardHonor: 150, rewardItem: "workers_comp", rewardQty: 1 },
+        { id: "d_bosses",   name: "Crimson Watch: Defeat 12 Combat Enemies",       stat: "bosses",   target: 12, rewardGold: 150, rewardGilda: 2, rewardHonor: 300, rewardItem: "scroll",       rewardQty: 2 },
+        { id: "d_harvest",  name: "Scarecrow Steward: Harvest 4 Land Plots",       stat: "harvests", target: 4,  rewardGold: 180, rewardGilda: 3, rewardHonor: 120, rewardItem: "workers_comp", rewardQty: 1 },
+        { id: "d_packs",    name: "Trade Runner: Deliver 2 Trade Packs",           stat: "packs",    target: 2,  rewardGold: 200, rewardGilda: 3, rewardHonor: 150, rewardItem: "yellow_charm", rewardQty: 1 },
+        { id: "d_regrades", name: "Forge Master: Attempt 5 Regrades or Tempers",   stat: "forges",   target: 5,  rewardGold: 140, rewardGilda: 2, rewardHonor: 200, rewardItem: "temper",       rewardQty: 2 },
+    ],
+
+    // Unlockable Equipable Titles (shown on Character Sheet & Global Leaderboard)
+    TITLES: [
+        { id: "",              name: "None",            reqText: "Default",                                check: () => true },
+        { id: "Adventurer",    name: "Adventurer",      reqText: "Reach Character Lv.10",                  check: (s) => (s.level || 1) >= 10 },
+        { id: "Land Baron",    name: "Land Baron",      reqText: "Own a 16x16 Scarecrow Farm or larger",   check: (s) => ((s.land && s.land.tier) || 1) >= 2 },
+        { id: "Master Angler", name: "Master Angler",   reqText: "Reach 50,000 Fishing Proficiency",       check: (s) => ((s.prof && s.prof.fishing) || 0) >= 50000 },
+        { id: "Thunderstruck", name: "Thunderstruck",   reqText: "Own a Thunderstruck Tree",               check: (s) => ((s.items && s.items.thunder) || 0) >= 1 },
+        { id: "Relic Hunter",  name: "Relic Hunter",    reqText: "Collect 3+ World Boss Relics",           check: (s) => Object.values(s.relics || {}).filter(Boolean).length >= 3 },
+        { id: "Mythic Forger", name: "Mythic Forger",   reqText: "Forge any [Mythic] Gear Slot",           check: (s) => Object.values(s.gear || {}).some((g) => (g.grade || 0) >= 10) },
+        { id: "Erenor Artisan",name: "Erenor Artisan",  reqText: "Craft any [Erenor] Tier 7 Gear Slot",    check: (s) => Object.values(s.gear || {}).some((g) => (g.tier || 1) >= 7) },
+        { id: "Kyrios Legend", name: "Kyrios Legend",   reqText: "Complete at least 1 Fresh Start",        check: (s) => (s.prestige || 0) >= 1 },
     ],
 };

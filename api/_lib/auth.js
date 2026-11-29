@@ -164,6 +164,29 @@ async function getLeaderboardList() {
         .slice(0, 25);
 }
 
+async function getWorldData() {
+    if (getKvConfig()) {
+        const raw = await kvCommand(["GET", "aa_idle:world"]);
+        return raw ? JSON.parse(raw) : { feed: [], packs: {} };
+    }
+    const res = await fetch(firebaseUrl("world"));
+    if (!res.ok) return { feed: [], packs: {} };
+    const data = await res.json();
+    return (data && typeof data === "object") ? { feed: Array.isArray(data.feed) ? data.feed : [], packs: data.packs || {} } : { feed: [], packs: {} };
+}
+
+async function putWorldData(world) {
+    if (getKvConfig()) {
+        await kvCommand(["SET", "aa_idle:world", JSON.stringify(world)]);
+        return;
+    }
+    await fetch(firebaseUrl("world"), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(world),
+    });
+}
+
 module.exports = {
     getOrigin,
     readSession,
@@ -172,4 +195,6 @@ module.exports = {
     getPlayerSave,
     putPlayerSave,
     getLeaderboardList,
+    getWorldData,
+    putWorldData,
 };

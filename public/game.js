@@ -2,7 +2,13 @@
 (() => {
     const D = window.AA_DATA;
     const Cloud = window.AA_CLOUD;
-    const STORAGE_KEY = "aa_idle_web_v6_save";
+    const LEGACY_STORAGE_KEY = "aa_idle_web_v6_save";
+    let booted = false;
+
+    function getStorageKey(userObj) {
+        const u = userObj !== undefined ? userObj : Cloud.getUser();
+        return u && u.id ? `${LEGACY_STORAGE_KEY}_u_${u.id}` : `${LEGACY_STORAGE_KEY}_guest`;
+    }
 
     const view = {
         tab: "profs", // "profs", "folio", "land", "bag", "char", "forge", "combat", "quests", "shop", "leaderboard"
@@ -22,11 +28,14 @@
         selectedBagItem: "workers_comp",
         selectedSeed: "crop_azalea",
         showSkillMgr: false,
+        showTitleMgr: false,
         prestigeConfirm: false,
         resetConfirm: false,
         leaderboard: [],
         lbLoading: false,
         lbMsg: "",
+        worldFeed: [],
+        packDemand: { tr_solz: 130, tr_rook: 130, tr_sea: 130, tr_freed: 130 },
         lastNote: "Pick an activity from a proficiency page.",
         ccDraft: { name: "", classKey: "darkrunner", armorSet: "leather", kitId: "fishing" },
     };
@@ -40,6 +49,8 @@
         D.PROFICIENCIES.forEach((p) => { prof[p.id] = 0; });
         return {
             playerName: "Adventurer",
+            title: "",
+            ownerDiscordId: null,
             characterCreated: false,
             starterKit: "fishing",
             level: 1,
@@ -54,6 +65,8 @@
             prestige: 0,
             relics: {},
             prof,
+            mastery: {},
+            dailies: { day: "", prog: {}, claimed: {} },
             land: { tier: 1, plots: [null, null] },
             event: { id: null, remaining: 0, cooldown: 95 },
             equippedFood: "food_carp",
@@ -84,6 +97,10 @@
         if (!saved || typeof saved !== "object") return def;
         const out = { ...def, ...saved };
         out.prof = { ...def.prof, ...(saved.prof || {}) };
+        out.mastery = { ...(saved.mastery || {}) };
+        out.dailies = (saved.dailies && typeof saved.dailies === "object")
+            ? { day: saved.dailies.day || "", prog: { ...(saved.dailies.prog || {}) }, claimed: { ...(saved.dailies.claimed || {}) } }
+            : { day: "", prog: {}, claimed: {} };
         out.upgrades = { ...def.upgrades, ...(saved.upgrades || {}) };
         out.items = { ...(saved.items || {}) };
         out.stats = { ...def.stats, ...(saved.stats || {}) };
@@ -114,14 +131,21 @@
     }
 
     function saveLocal() {
+        const user = Cloud.getUser();
+        if (user && user.id) state.ownerDiscordId = user.id;
         state.lastSavedAt = Date.now();
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        try { localStorage.setItem(getStorageKey(user), JSON.stringify(state)); } catch (_) {}
     }
 
-    function loadLocal() {
+    function loadLocal(userObj) {
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (raw) state = mergeState(JSON.parse(raw));
+            const key = getStorageKey(userObj);
+            let raw = localStorage.getItem(key);
+            // One-time migration from legacy shared key ONLY if account-specific key doesn't exist yet
+            if (!raw && (!userObj || !userObj.id)) {
+                raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+            }
+            state = raw ? mergeState(JSON.parse(raw)) : defaultState();
         } catch (_) { state = defaultState(); }
     }
 
@@ -171,7 +195,7 @@
     const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
     const getPrestigeXpMul = () => 1 + (state.prestige || 0) * 0.25;
-    const getPrestigeLuckAdd = () => (state.prestige || 0) * 0.05;
+    const getPrestigeLuckMul = () => 1 + (state.prestige || 0) * 0.08;
 
     function getProfRank(profId) {
         const val = state.prof[profId] || 0;
@@ -193,9 +217,53 @@
         return (state.items[toolId] || 0) > 0;
     }
 
+    function getMasteryInfo(recId) {
+        const cnt = (state.mastery && state.mastery[recId]) || 0;
+        const lv = Math.min(99, 1 + Math.floor(Math.sqrt(cnt * 2.2)));
+        const curReq = lv <= 1 ? 0 : Math.ceil(Math.pow(lv - 1, 2) / 2.2);
+        const nextReq = lv >= 99 ? curReq : Math.ceil(Math.pow(lv, 2) / 2.2);
+        const pct = lv >= 99 ? 100 : Math.min(100, Math.round(((cnt - curReq) / Math.max(1, nextReq - curReq)) * 100));
+        return { lv, cnt, nextReq, pct, dblChance: Math.min(0.30, (lv - 1) * 0.003), laborRed: Math.min(0.20, (lv - 1) * 0.002) };
+    }
+
+    function getUtcDay() {
+        return new Date().toISOString().slice(0, 10);
+    }
+
+    function ensureDailies() {
+        const today = getUtcDay();
+        if (!state.dailies || state.dailies.day !== today) {
+            state.dailies = { day: today, prog: {}, claimed: {} };
+        }
+    }
+
+    function getTodayDailies() {
+        ensureDailies();
+        const today = state.dailies.day;
+        let hash = 0;
+        for (let i = 0; i < today.length; i++) hash = (hash * 31 + today.charCodeAt(i)) >>> 0;
+        const pool = [...D.DAILY_POOL];
+        const picked = [];
+        for (let i = 0; i < 3 && pool.length > 0; i++) {
+            const idx = (hash + i * 7) % pool.length;
+            picked.push(pool.splice(idx, 1)[0]);
+        }
+        return picked;
+    }
+
+    function incDaily(stat, amt = 1) {
+        ensureDailies();
+        state.dailies.prog[stat] = (state.dailies.prog[stat] || 0) + amt;
+    }
+
+    function getPackDemandPct(recId) {
+        return Math.max(70, Math.min(130, Number(view.packDemand && view.packDemand[recId]) || 130));
+    }
+
     function getRecipeLabor(rec) {
         const rk = getProfRank(rec.prof);
-        return Math.max(3, Math.round(rec.labor * (1 - rk.laborRed / 100)));
+        const m = getMasteryInfo(rec.id);
+        return Math.max(3, Math.round(rec.labor * (1 - rk.laborRed / 100) * (1 - m.laborRed)));
     }
 
     function getRecipeSec(rec) {
@@ -274,10 +342,11 @@
 
     function getRegradeOdds(gradeIdx) {
         const gr = D.GRADES[gradeIdx] || D.GRADES[0];
-        const mult = view.selectedCharm === "yellow_charm" ? 1.5 : view.selectedCharm === "red_charm" ? 2.0 : 1.0;
-        const add = (hasRelic("morpheus") ? 0.10 : 0) + (isEvent("regrade_event") ? 0.15 : 0) + getPrestigeLuckAdd();
-        const succ = Math.min(1, gr.rate * mult + (gr.rate > 0 ? add : 0));
-        const great = Math.min(succ * 0.45, gr.great * mult);
+        const charmMul = view.selectedCharm === "yellow_charm" ? 1.5 : view.selectedCharm === "red_charm" ? 2.0 : 1.0;
+        const bonusMul = (hasRelic("morpheus") ? 1.10 : 1.0) * (isEvent("regrade_event") ? 1.20 : 1.0) * getPrestigeLuckMul();
+        const totalMul = charmMul * bonusMul;
+        const succ = Math.min(1, gr.rate * totalMul);
+        const great = Math.min(succ * 0.45, gr.great * totalMul);
         return { succ, great, canBrk: gr.brk && !view.useAnchor, canDown: gr.down && !view.useAnchor };
     }
 
@@ -311,13 +380,18 @@
 
         const setB = getSetBonus(), clsB = getClassBonus();
         const rk = getProfRank(rec.prof);
+        const mInfo = getMasteryInfo(rec.id);
         let msgParts = [];
 
+        state.mastery[rec.id] = (state.mastery[rec.id] || 0) + 1;
+        incDaily("actions", 1);
+
+        const isDouble = Math.random() < mInfo.dblChance;
         if (rec.outId) {
             const evMul = (rec.prof === "fishing" && isEvent("sunfish_frenzy")) ? 2 : 1;
-            const qty = (rec.outQty || 1) * evMul;
+            const qty = (rec.outQty || 1) * evMul * (isDouble ? 2 : 1);
             state.items[rec.outId] = (state.items[rec.outId] || 0) + qty;
-            msgParts.push(`+${qty} ${itemDef(rec.outId).name}`);
+            msgParts.push(`+${qty} ${itemDef(rec.outId).name}${isDouble ? " [2x MASTERY!]" : ""}`);
             if (rec.outId === "iron_ore") state.stats.iron_mined = (state.stats.iron_mined || 0) + qty;
             if (rec.outId === "iron_ingot") state.stats.ingots = (state.stats.ingots || 0) + qty;
             if (rec.prof === "cooking") state.stats.cooked = (state.stats.cooked || 0) + qty;
@@ -329,6 +403,9 @@
         if (rec.rareMat && Math.random() < (rec.rareChance || 0) * clsB.dropMul) {
             state.items[rec.rareMat] = (state.items[rec.rareMat] || 0) + 1;
             msgParts.push(`[RARE: ${itemDef(rec.rareMat).name}!]`);
+            if (!silent && rec.rareMat === "thunder") {
+                Cloud.announceWorld(`${state.playerName} found a [Thunderstruck Tree]!`, "cyan");
+            }
         }
         if (rec.scrollChance && Math.random() < rec.scrollChance * clsB.dropMul) {
             state.items.scroll = (state.items.scroll || 0) + 1;
@@ -343,14 +420,25 @@
         if ((rec.goldMax || 0) > 0) {
             let gMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul();
             if (rec.prof === "fishing") gMul *= (1 + (state.upgrades.fishing_boat || 0) * 0.1) * (hasRelic("leviathan") ? 1.4 : 1) * (isEvent("sunfish_frenzy") ? 2 : 1);
-            if (rec.prof === "commerce") gMul *= (1 + (state.upgrades.hauler || 0) * 0.15) * (hasRelic("reddragon") ? 1.3 : 1) * (isEvent("trade_boom") ? 1.4 : 1);
+            if (rec.prof === "commerce") {
+                const demandPct = getPackDemandPct(rec.id);
+                gMul *= (demandPct / 100) * (1 + (state.upgrades.hauler || 0) * 0.15) * (hasRelic("reddragon") ? 1.3 : 1) * (isEvent("trade_boom") ? 1.4 : 1);
+                incDaily("packs", 1);
+                if (!silent) {
+                    Cloud.reportPackDelivery(rec.id).then((d) => { if (d) view.packDemand = d; });
+                }
+            }
             if (rec.prof === "larceny" && isEvent("war_auroria")) gMul *= 1.5;
             goldGain = (rec.goldMin + Math.random() * (rec.goldMax - rec.goldMin)) * gMul;
             state.gold += goldGain;
             state.stats.totalGold = (state.stats.totalGold || 0) + goldGain;
             msgParts.push(`+${fmtGold(goldGain)}`);
         }
-        if (rec.gilda > 0) { state.gilda += rec.gilda; msgParts.push(`+${rec.gilda} Gilda`); }
+        if (rec.gilda > 0) {
+            const gildaGain = rec.gilda * (isEvent("abyssal_attack") ? 2 : 1);
+            state.gilda += gildaGain;
+            msgParts.push(`+${gildaGain} Gilda`);
+        }
 
         const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
         // Authentic ArcheAge rule: 1 Labor spent = 1 base Proficiency (+25% bonus for multi-material crafts!)
@@ -383,18 +471,22 @@
     function awardBossKill(def, silent) {
         const setB = getSetBonus(), clsB = getClassBonus();
         const goldMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1);
+        const dropMul = clsB.dropMul * (isEvent("crimson_rift") ? 1.5 : 1);
         const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
-        const h = Math.round(def.honor * clsB.honorMul);
-        state.gold += g; state.honor += h; state.gilda += def.gilda;
+        const h = Math.round(def.honor * clsB.honorMul * (isEvent("crimson_rift") ? 2 : 1));
+        const gildaGain = (def.gilda || 0) * (isEvent("abyssal_attack") ? 2 : 1);
+        state.gold += g; state.honor += h; state.gilda += gildaGain;
         state.stats.bosses = (state.stats.bosses || 0) + 1;
         state.stats.totalGold = (state.stats.totalGold || 0) + g;
+        incDaily("bosses", 1);
         addCharXp(Math.round(def.hp * 0.15));
-        let extra = "";
-        if (Math.random() < def.dropScroll * clsB.dropMul) { state.items.scroll = (state.items.scroll || 0) + 1; extra += " +1 Scroll"; }
-        if (Math.random() < def.dropTemper * clsB.dropMul) { state.items.temper = (state.items.temper || 0) + 1; extra += " +1 Temper"; }
-        if (def.relicName && !hasRelic(def.id) && Math.random() < (def.relicChance || 0.04) * clsB.dropMul) {
+        let extra = gildaGain > 0 ? ` +${gildaGain}G` : "";
+        if (Math.random() < def.dropScroll * dropMul) { state.items.scroll = (state.items.scroll || 0) + 1; extra += " +1 Scroll"; }
+        if (Math.random() < def.dropTemper * dropMul) { state.items.temper = (state.items.temper || 0) + 1; extra += " +1 Temper"; }
+        if (def.relicName && !hasRelic(def.id) && Math.random() < (def.relicChance || 0.04) * dropMul) {
             state.relics[def.id] = true;
             extra += ` [RELIC: ${def.relicName}!]`;
+            if (!silent) Cloud.announceWorld(`${state.playerName} claimed [${def.relicName}] from ${def.name}!`, "purple");
         }
         if (!silent) notify(`Defeated ${def.name}: +${fmtGold(g)}, +${h}H${extra}`);
         return g;
@@ -555,8 +647,40 @@
         document.getElementById("foot-curr").innerHTML = `
             <span><img class="curr-ic" src="icons/gilda_star.png" alt="Gilda" />${state.gilda}</span>
             <span><img class="curr-ic" src="icons/honor_badge.png" alt="Honor" />${fmtNum(state.honor)}</span>`;
+        // Land ready badge in footer nav
+        const landReady = (state.land.plots || []).filter((pl) => {
+            if (!pl) return false;
+            const c = D.LAND_CROPS.find((x) => x.id === pl.cropId);
+            return c && (Date.now() - pl.plantedAt) / 1000 >= c.sec;
+        }).length;
+        const lbEl = document.getElementById("land-badge");
+        if (lbEl) {
+            lbEl.textContent = String(landReady);
+            lbEl.classList.toggle("hidden", landReady <= 0);
+        }
+
         renderSidebars();
         renderDiscordHeader();
+    }
+
+    function renderWorldFeed() {
+        const el = document.getElementById("side-world");
+        if (!el) return;
+        if (!view.worldFeed || !view.worldFeed.length) {
+            el.innerHTML = `<div class="muted">No global announcements yet — forge a Mythic or find a Relic!</div>`;
+            return;
+        }
+        el.innerHTML = view.worldFeed.slice(0, 10).map((f) => `<div class="side-log-row ${f.color || "gold"}">${escHtml(f.text)}</div>`).join("");
+    }
+
+    async function refreshWorld() {
+        const res = await Cloud.fetchWorld();
+        if (res.ok) {
+            view.worldFeed = res.feed || [];
+            if (res.demand && Object.keys(res.demand).length) view.packDemand = res.demand;
+            renderWorldFeed();
+            if (view.tab === "folio" && view.activeProf === "commerce") renderMain();
+        }
     }
 
     function renderSidebars() {
@@ -721,6 +845,9 @@
             }
 
             const isGather = !sel.mats || sel.mats.length === 0;
+            const mInfo = getMasteryInfo(sel.id);
+            const demandPct = sel.prof === "commerce" ? getPackDemandPct(sel.id) : null;
+            const demandCol = demandPct >= 115 ? "var(--green)" : demandPct >= 95 ? "var(--gold)" : "var(--red)";
             inspHtml = `
                 <div class="insp-sec-title">Higher Tier Crafts</div>
                 <div class="slot-row-5">${nextSlots}</div>
@@ -729,13 +856,21 @@
                 <div class="craft-item-box">
                     ${framedIc(out.icon, out.grade, 48)}
                     <div>
-                        <div class="craft-item-name" style="color:${gradeCol(out.grade)}">${sel.name}</div>
+                        <div class="craft-item-name" style="color:${gradeCol(out.grade)}">${sel.name}${demandPct ? `<span class="pack-pill" style="color:${demandCol}">${demandPct}% Demand</span>` : ""}</div>
                         <div class="craft-req">
                             <div class="${state.labor >= lCost ? "green" : "red"}">Req. Labor: ${lCost}</div>
                             <div class="${hasProf ? "green" : "red"}">${pDef.name} ${fmtNum(pVal)} / ${fmtNum(sel.reqProf || 0)}</div>
                             ${toolHtml}
                         </div>
                     </div>
+                </div>
+
+                <div class="mastery-box">
+                    <div style="display:flex;justify-content:space-between;font-size:11px">
+                        <span class="cyan" style="font-weight:700">Mastery Lv.${mInfo.lv}/99</span>
+                        <span class="muted">+${(mInfo.dblChance * 100).toFixed(1)}% 2x Drop • -${(mInfo.laborRed * 100).toFixed(1)}% LP</span>
+                    </div>
+                    <div class="prof-bar" style="margin:4px 0 0"><div class="prof-bar-fill" style="width:${mInfo.pct}%;background:var(--cyan)"></div></div>
                 </div>
 
                 <div class="insp-sec-title">Materials <span class="muted" style="font-weight:400">(click any material to jump to its source!)</span></div>
@@ -826,7 +961,7 @@
                 </div>
                 <div class="box bag-insp">
                     <div class="craft-item-box">
-                        <img class="craft-item-ic" src="${sel.icon}" style="border-color:${gradeCol(sel.grade)}" alt="" />
+                        ${framedIc(sel.icon, sel.grade, 48)}
                         <div>
                             <div class="craft-item-name" style="color:${gradeCol(sel.grade)}">${sel.name}</div>
                             <div class="muted">In Bag: <b style="color:#fff">${qty}</b> • Sell: <span class="gold">${sel.sell > 0 ? fmtGold(sel.sell) : "N/A"}</span></div>
@@ -903,7 +1038,7 @@
                 const tIdx = gems[i];
                 if (!tIdx) return `<div class="item-row muted" style="padding:5px 10px">Empty Lunagem Slot ${i + 1}</div>`;
                 const st = D.GEM_TIERS[tIdx];
-                return `<div class="item-row" style="padding:5px 10px;color:${st.color}"><div class="item-row-l"><img class="tree-ic" src="${itemDef(st.itemId).icon}" style="border-color:${st.color}" /><span>${st.name} Lunagem (+${st.gs} GS)</span></div></div>`;
+                return `<div class="item-row" style="padding:5px 10px;color:${st.color}"><div class="item-row-l">${framedIc(itemDef(st.itemId).icon, itemDef(st.itemId).grade, 26)}<span>${st.name} Lunagem (+${st.gs} GS)</span></div></div>`;
             }).join("");
             body = `
                 <div class="sub-tabs">${[1, 2, 3].map((t) => `<button class="btn btn-xs ${view.selectedGemTier === t ? "btn-sel" : ""}" data-act="gem-tier" data-id="${t}">${D.GEM_TIERS[t].name} (${state.items[D.GEM_TIERS[t].itemId] || 0})</button>`).join("")}</div>
@@ -1001,6 +1136,20 @@
 
     function renderQuests() {
         const gs = getTotalGS(), pLv = state.prestige || 0;
+        const dailies = getTodayDailies();
+        const dailyRows = dailies.map((d) => {
+            const val = (state.dailies.prog && state.dailies.prog[d.stat]) || 0;
+            const claimed = !!(state.dailies.claimed && state.dailies.claimed[d.id]);
+            const done = val >= d.target;
+            return `<div class="item-row" style="${done && !claimed ? "border-color:var(--cyan)" : ""}">
+                <div>
+                    <div style="font-weight:600;font-size:12.5px">${d.name} <span class="muted">(${Math.min(val, d.target)}/${d.target})</span></div>
+                    <div class="cyan" style="font-size:11px">+${d.rewardGold}g • +${d.rewardGilda} Gilda • +${d.rewardHonor}H • +${d.rewardQty}x ${itemDef(d.rewardItem).name}</div>
+                </div>
+                <button class="btn btn-xs ${claimed ? "" : done ? "btn-green" : ""}" data-act="claim-daily" data-id="${d.id}" ${claimed || !done ? "disabled" : ""}>${claimed ? "Done" : done ? "Claim" : "In Prog"}</button>
+            </div>`;
+        }).join("");
+
         const rows = D.QUESTS.map((q) => {
             const val = getQuestProgress(q), claimed = !!state.claimedQuests[q.id], done = val >= q.target;
             return `<div class="item-row" style="${done && !claimed ? "border-color:var(--green)" : ""}">
@@ -1013,11 +1162,18 @@
         }).join("");
 
         return `
-            <div class="box" style="margin-bottom:12px"><div style="font-weight:700;margin-bottom:8px" class="gold">Guided Chapters (1–10)</div><div class="list-col" style="max-height:290px">${rows}</div></div>
+            <div class="box" style="margin-bottom:10px;border-color:var(--cyan)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                    <span class="cyan" style="font-weight:700">Blue Salt Brotherhood Dailies</span>
+                    <span class="muted" style="font-size:11px">Resets 00:00 UTC (${state.dailies.day})</span>
+                </div>
+                <div class="list-col" style="max-height:165px">${dailyRows}</div>
+            </div>
+            <div class="box" style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px" class="gold">Guided Chapters (1–10)</div><div class="list-col" style="max-height:200px">${rows}</div></div>
             <div class="box" style="border-color:var(--purple);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
                 <div>
                     <div class="purple" style="font-weight:700">Kyrios Soul (Fresh Start Prestige Lv.${pLv})</div>
-                    <div class="muted">+${pLv * 30}% Gold, +${pLv * 25}% XP, +${pLv * 5}% Regrade Luck. Reset at 6,000+ GS (keeps Relics).</div>
+                    <div class="muted">+${pLv * 30}% Gold, +${pLv * 25}% XP, +${pLv * 8}% Regrade Rate. Reset at 6,000+ GS (keeps Relics).</div>
                 </div>
                 <div style="display:flex;gap:8px">
                     <button class="btn btn-xs ${view.prestigeConfirm ? "btn-danger" : "btn-purple"}" data-act="prestige" ${gs >= 6000 ? "" : "disabled"}>${view.prestigeConfirm ? "CONFIRM!" : gs >= 6000 ? "Fresh Start" : "Req 6k GS"}</button>
@@ -1034,7 +1190,7 @@
             if (it.costHonor > 0) p += ` + ${it.costHonor}H`;
             return `<div class="item-row">
                 <div class="item-row-l">
-                    <img class="tree-ic" style="width:32px;height:32px;border-color:${gradeCol(def.grade)}" src="${def.icon}" alt="" />
+                    ${framedIc(def.icon, def.grade, 34)}
                     <div>
                         <div style="font-weight:600;font-size:13px">${it.name} <span class="muted">(Own: ${state.items[it.id] || 0})</span></div>
                         <div class="gold" style="font-size:11.5px">${p}</div>
@@ -1075,14 +1231,15 @@
             ? view.leaderboard.map((p, i) => {
                 const clsName = (D.CLASSES[p.classKey] && D.CLASSES[p.classKey].name) || "Darkrunner";
                 const rankBadge = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
-                return `<tr class="${myId && p.id === myId ? "me" : ""}">
+                const titleTag = p.title ? ` <span class="title-chip">&lt;${escHtml(p.title)}&gt;</span>` : "";
+                return `<tr class="clickable ${myId && p.id === myId ? "me" : ""}" data-act="inspect-player" data-id="${escHtml(p.id || "")}" title="Click to Inspect ${escHtml(p.name)}'s Gear & Profile">
                     <td style="font-weight:700">${rankBadge}</td>
                     <td>
                         <div class="lb-player">
                             <img class="lb-avatar" src="${escHtml(p.avatarUrl || "icons/head.png")}" alt="" />
                             <div>
-                                <div style="font-weight:700">${escHtml(p.name || "Adventurer")}</div>
-                                <div class="muted" style="font-size:10.5px">${clsName}${p.level ? ` • Lv.${p.level}` : ""}</div>
+                                <div style="font-weight:700">${escHtml(p.name || "Adventurer")}${titleTag}</div>
+                                <div class="muted" style="font-size:10.5px">${clsName}${p.level ? ` • Lv.${p.level}` : ""} • Click to Inspect</div>
                             </div>
                         </div>
                     </td>
@@ -1216,18 +1373,32 @@
                     <div class="pd-col">${leftSlots.map(makeSlot).join("")}</div>
                     <div class="pd-center">
                         <div class="pd-lv">${state.level}</div>
-                        <div class="pd-name">${state.playerName}</div>
+                        <div class="pd-name">${escHtml(state.playerName)}</div>
+                        ${state.title ? `<div class="title-chip">&lt;${escHtml(state.title)}&gt;</div>` : ""}
                         <div class="pd-emblem">${framedIc(gearIcon("weapon", state.gear.weapon.tier), state.gear.weapon.grade, 60)}</div>
                         <div class="gold" style="font-weight:700;font-size:13.5px">${clsB.name} • ${setB.name}</div>
                         <div class="muted" style="font-size:10.5px">${clsB.trees}</div>
                         <div class="cyan" style="font-size:11.5px">${clsB.bonus}</div>
-                        <div style="display:flex;gap:6px;margin-top:6px">
+                        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;justify-content:center">
                             <button class="btn btn-xs btn-copper" data-act="inspect-gear" data-id="weapon">Forge →</button>
-                            <button class="btn btn-xs" data-act="toggle-skillmgr">${view.showSkillMgr ? "Close Skill Mgr" : `Skill Manager (${respecCost > 0 ? respecCost + "g" : "Free"})`}</button>
+                            <button class="btn btn-xs" data-act="toggle-skillmgr">${view.showSkillMgr ? "Close Class" : `Class (${respecCost > 0 ? respecCost + "g" : "Free"})`}</button>
+                            <button class="btn btn-xs" data-act="toggle-titlemgr">${view.showTitleMgr ? "Close Titles" : "Titles"}</button>
                         </div>
                     </div>
                     <div class="pd-col">${rightSlots.map(makeSlot).join("")}</div>
                 </div>
+                ${view.showTitleMgr ? `
+                <div style="margin-top:8px">
+                    <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:5px">Equipable Titles (Shown on Leaderboard)</div>
+                    <div class="cls-grid">${D.TITLES.map((t) => {
+                        const unlocked = t.check(state);
+                        const active = (state.title || "") === t.id;
+                        return `<div class="cls-card ${active ? "active" : ""}" style="${unlocked ? "" : "opacity:0.42;cursor:not-allowed"}" ${unlocked ? `data-act="set-title" data-id="${escHtml(t.id)}"` : ""}>
+                            <div style="font-weight:700;font-size:12px;color:${active ? "var(--gold)" : "#fff"}">${t.id ? `&lt;${t.name}&gt;` : "No Title"}</div>
+                            <div class="muted" style="font-size:10px">${unlocked ? (active ? "Equipped" : "Unlocked — Click to equip") : t.reqText}</div>
+                        </div>`;
+                    }).join("")}</div>
+                </div>` : ""}
                 ${(view.showSkillMgr || !state.classPicked) ? `
                 <div style="margin-top:8px">
                     <div style="font-size:12px;font-weight:700;color:var(--copper)">${state.classPicked ? `Skill Manager — Change Class (${respecCost}g fee)` : "Choose Your Starting Class (Free 1st Pick!)"}</div>
@@ -1350,7 +1521,9 @@
         if (crop.tsChance && Math.random() < crop.tsChance * getClassBonus().dropMul) {
             state.items.thunder = (state.items.thunder || 0) + 1;
             extra += " [THUNDERSTRUCK TREE!!]";
+            Cloud.announceWorld(`${state.playerName} harvested a [Thunderstruck Tree] on their Land!`, "cyan");
         }
+        incDaily("harvests", 1);
         if (crop.prof) {
             const pGain = Math.round(crop.profXp * getSetBonus().profMul * getPrestigeXpMul());
             state.prof[crop.prof] = Math.min(D.MAX_PROF, (state.prof[crop.prof] || 0) + pGain);
@@ -1418,6 +1591,71 @@
         view.onlyCraftable = false;
         switchTab("folio");
     }
+
+    // ---------- Inspect Player Modal ----------
+    async function openInspectPlayer(id) {
+        if (!id) return;
+        const modal = document.getElementById("inspect-modal");
+        const body = document.getElementById("inspect-modal-body");
+        if (!modal || !body) return;
+        body.innerHTML = `<div style="padding:24px;text-align:center" class="muted">Inspecting adventurer...</div>`;
+        modal.classList.remove("hidden");
+        const res = await Cloud.inspectPlayer(id);
+        if (!res.ok || !res.profile) {
+            body.innerHTML = `<div style="padding:18px;text-align:center"><div class="red" style="margin-bottom:10px">Could not inspect player (${escHtml(res.reason || "offline")}).</div><button class="btn btn-xs" id="inspect-close-btn">Close</button></div>`;
+            return;
+        }
+        const p = res.profile;
+        const clsB = D.CLASSES[p.classKey] || D.CLASSES.darkrunner;
+        const setB = D.ARMOR_SETS[p.armorSet] || D.ARMOR_SETS.leather;
+        const leftSlots = ["head", "chest", "gloves", "cloak", "legs", "boots"];
+        const rightSlots = ["neck", "ring", "weapon", "bow"];
+        const makeSlot = (key) => {
+            const g = (p.gear && p.gear[key]) || { tier: 1, grade: 1, temper: 0, gems: [] };
+            const gr = D.GRADES[g.grade] || D.GRADES[1];
+            const tr = D.GEAR_TIERS[g.tier] || D.GEAR_TIERS[1];
+            const sl = D.GEAR_SLOTS.find((s) => s.key === key);
+            return `<div class="pd-slot" title="[${gr.name}] ${tr.name} ${sl ? sl.label : key} +${g.temper || 0} (${(g.gems || []).length}/6 Gems)">
+                ${framedIc(gearIcon(key, g.tier), g.grade, 50, `<span class="slot-qty ok">+${g.temper || 0}</span>`)}
+            </div>`;
+        };
+        const relicsCnt = Object.values(p.relics || {}).filter(Boolean).length;
+        const topProfs = D.PROFICIENCIES
+            .map((pr) => ({ name: pr.name, val: (p.prof && p.prof[pr.id]) || 0 }))
+            .sort((a, b) => b.val - a.val).slice(0, 4);
+
+        body.innerHTML = `
+            <div class="cc-hdr" style="margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <img class="lb-avatar" style="width:36px;height:36px" src="${escHtml(p.avatarUrl || "icons/head.png")}" alt="" />
+                    <div>
+                        <div style="font-size:16px;font-weight:700;color:var(--green)">${escHtml(p.name)} ${p.title ? `<span class="title-chip">&lt;${escHtml(p.title)}&gt;</span>` : ""}</div>
+                        <div class="muted">Lv.${p.level} • ${clsB.name} (${setB.name}) • <b class="gold">${fmtNum(p.gs)} GS</b> • <span class="purple">P${p.prestige}</span></div>
+                    </div>
+                </div>
+                <button class="btn btn-xs" id="inspect-close-btn">✕ Close</button>
+            </div>
+            <div class="paperdoll">
+                <div class="pd-col">${leftSlots.map(makeSlot).join("")}</div>
+                <div class="pd-center">
+                    <div class="pd-lv">${p.level}</div>
+                    <div class="pd-emblem">${framedIc(gearIcon("weapon", (p.gear && p.gear.weapon && p.gear.weapon.tier) || 1), (p.gear && p.gear.weapon && p.gear.weapon.grade) || 1, 60)}</div>
+                    <div class="gold" style="font-weight:700">${fmtNum(p.gs)} GS</div>
+                    <div class="purple" style="font-size:11.5px">Relics: ${relicsCnt}/6 • Bosses: ${fmtNum(p.bossesKilled || 0)}</div>
+                    <div class="muted" style="font-size:11px">Land: ${(D.LAND_TIERS[p.landTier] && D.LAND_TIERS[p.landTier].name) || "8x8"}</div>
+                    <div style="margin-top:6px;width:100%;text-align:left;font-size:11px">
+                        ${topProfs.map((tp) => `<div class="stat-line"><span class="muted">${tp.name}</span><span class="cyan">${fmtNum(tp.val)}</span></div>`).join("")}
+                    </div>
+                </div>
+                <div class="pd-col">${rightSlots.map(makeSlot).join("")}</div>
+            </div>`;
+    }
+
+    document.getElementById("inspect-modal").addEventListener("click", (e) => {
+        if (e.target.id === "inspect-modal" || e.target.closest("#inspect-close-btn")) {
+            document.getElementById("inspect-modal").classList.add("hidden");
+        }
+    });
 
     // ---------- Character Creation Wizard ----------
     function openCharCreate() {
@@ -1561,10 +1799,16 @@
     });
     document.getElementById("discord-area").addEventListener("click", async (e) => {
         if (e.target.closest("#btn-discord-logout")) {
+            if (state.characterCreated && Cloud.isLoggedIn()) {
+                saveLocal();
+                await syncCloudNow(false);
+            }
             await Cloud.logout();
-            renderDiscordHeader();
-            notify("Signed out of Discord (local save kept).");
-            if (view.tab === "leaderboard") renderMain();
+            loadLocal(null);
+            renderChrome();
+            renderMain();
+            if (!state.characterCreated) openCharCreate();
+            notify("Signed out of Discord (switched to local guest storage).");
         }
     });
     document.getElementById("offline-close-btn").addEventListener("click", () => document.getElementById("offline-modal").classList.add("hidden"));
@@ -1688,6 +1932,7 @@
             const g = state.gear[view.selectedSlot], costG = 25 + g.temper * 12;
             if (g.temper >= D.MAX_TEMPER || (state.items.temper || 0) < 1 || state.gold < costG) return;
             state.gold -= costG; state.items.temper -= 1;
+            incDaily("forges", 1);
             if (Math.random() < getTemperRate(g.temper)) { g.temper += 1; notify(`Temper SUCCESS (+${g.temper})!`); }
             else notify(`Temper failed (stayed +${g.temper}).`);
             saveLocal();
@@ -1701,8 +1946,34 @@
             if (!nxt || state.gold < nxt.craftGold || (nxt.craftMat && (state.items[nxt.craftMat] || 0) < nxt.matQty)) { notify("Missing Gold or Materials!"); return; }
             state.gold -= nxt.craftGold; if (nxt.craftMat) state.items[nxt.craftMat] -= nxt.matQty;
             g.tier += 1; saveLocal(); notify(`Crafted & Equipped [${nxt.name}]!`);
+            if (g.tier >= 7) {
+                const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot);
+                Cloud.announceWorld(`${state.playerName} crafted an [Erenor] ${sDef ? sDef.label : "Gear"}!`, "gold");
+            }
         } else if (act === "set-armor") { state.armorSet = id; saveLocal(); }
-        else if (act === "toggle-skillmgr") { view.showSkillMgr = !view.showSkillMgr; }
+        else if (act === "toggle-skillmgr") { view.showSkillMgr = !view.showSkillMgr; view.showTitleMgr = false; }
+        else if (act === "toggle-titlemgr") { view.showTitleMgr = !view.showTitleMgr; view.showSkillMgr = false; }
+        else if (act === "set-title") {
+            const tDef = D.TITLES.find((t) => t.id === id);
+            if (tDef && tDef.check(state)) {
+                state.title = tDef.id;
+                view.showTitleMgr = false;
+                saveLocal();
+                notify(tDef.id ? `Equipped title <${tDef.name}>!` : "Removed title.");
+            }
+        }
+        else if (act === "claim-daily") {
+            ensureDailies();
+            const d = D.DAILY_POOL.find((x) => x.id === id);
+            const prog = (state.dailies.prog && state.dailies.prog[d.stat]) || 0;
+            if (!d || state.dailies.claimed[id] || prog < d.target) return;
+            state.dailies.claimed[id] = true;
+            state.gold += d.rewardGold; state.gilda += d.rewardGilda; state.honor += d.rewardHonor;
+            state.items[d.rewardItem] = (state.items[d.rewardItem] || 0) + d.rewardQty;
+            saveLocal();
+            notify(`Daily Claimed! +${d.rewardGold}g, +${d.rewardGilda} Gilda, +${d.rewardHonor}H, +${d.rewardQty}x ${itemDef(d.rewardItem).name}`);
+        }
+        else if (act === "inspect-player") { openInspectPlayer(id); return; }
         else if (act === "set-class") {
             if (state.classKey === id && state.classPicked) { view.showSkillMgr = false; return; }
             const fee = state.classPicked ? (150 + state.level * 25) : 0;
@@ -1774,20 +2045,27 @@
         if (view.selectedCharm !== "none" && (state.items[view.selectedCharm] || 0) < 1) { view.selectedCharm = "none"; return false; }
         if (view.useAnchor && gr.brk && (state.items.anchor || 0) < 1) { view.useAnchor = false; return false; }
         state.gold -= gr.cost; state.items.scroll -= 1;
+        incDaily("forges", 1);
         if (view.selectedCharm !== "none") state.items[view.selectedCharm] -= 1;
         if (view.useAnchor && gr.brk) state.items.anchor -= 1;
         const odds = getRegradeOdds(g.grade), roll = Math.random();
+        const prevGrade = g.grade;
         if (roll < odds.great && g.grade + 2 <= 10) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
         else if (roll < odds.succ) { g.grade += 1; if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
         else if (odds.canBrk) { g.grade = 3; if (!silent) notify("CRYSTALLIZED back to [Arcane]!"); }
         else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) notify(`Downgraded to [${D.GRADES[g.grade].name}].`); }
         else if (!silent) notify(`Regrade failed (stayed [${gr.name}]).`);
+        if (g.grade >= 10 && prevGrade < 10) {
+            const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot);
+            Cloud.announceWorld(`${state.playerName} forged a [MYTHIC] ${D.GEAR_TIERS[g.tier].name} ${sDef ? sDef.label : "Gear"}!!`, "red");
+        }
         return true;
     }
 
     // ---------- 500ms Game Loop ----------
-    let saveTick = 0, cloudTick = 0;
+    let saveTick = 0, cloudTick = 0, worldTick = 0;
     setInterval(() => {
+        if (!booted) return;
         const sec = 0.5;
         state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * sec);
 
@@ -1830,15 +2108,29 @@
         } else if (state.active && state.active.mode === "boss") {
             const b = D.BOSSES.find((x) => x.id === state.active.id);
             if (b) {
+                const clsB = getClassBonus();
                 if (state.combat.enemyHp <= 0) { state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; }
-                state.combat.enemyHp -= dps * sec;
+                let dmg = dps * sec;
                 state.combat.atkTimer = (state.combat.atkTimer || 0) + sec;
                 if (state.combat.atkTimer >= 2.0) {
                     state.combat.atkTimer -= 2.0;
-                    state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
+                    // Class Combat Passives!
+                    if (clsB.critChance && Math.random() < clsB.critChance) {
+                        dmg += dps * 1.0; // Darkrunner Precision Strike (2x!)
+                    } else if (clsB.burstChance && Math.random() < clsB.burstChance) {
+                        dmg += dps * 1.4; // Spellsinger Meteor Burst (2.4x!)
+                    }
+                    if (clsB.regenPct) {
+                        state.combat.hp = Math.min(maxHp, state.combat.hp + Math.round(maxHp * clsB.regenPct));
+                    }
+                    const dodged = clsB.evasion && Math.random() < clsB.evasion;
+                    if (!dodged) {
+                        state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
+                    }
                     tryAutoEat(maxHp, false);
                     if (state.combat.hp <= 0) { state.combat.hp = maxHp; state.active = null; notify(`Defeated by ${b.name}! Cook more food.`); }
                 }
+                state.combat.enemyHp -= dmg;
                 if (state.active && state.combat.enemyHp <= 0) { awardBossKill(b, false); state.combat.enemyHp = b.hp; }
                 refreshMain = (view.tab === "combat");
             }
@@ -1850,12 +2142,13 @@
         if ((refreshMain || view.tab === "land") && view.tab !== "leaderboard" && document.activeElement?.tagName !== "INPUT") renderMain();
 
         saveTick += sec; if (saveTick >= 10) { saveTick = 0; saveLocal(); }
-        cloudTick += sec; if (cloudTick >= 30) { cloudTick = 0; syncCloudNow(false); }
+        cloudTick += sec; if (cloudTick >= 90) { cloudTick = 0; syncCloudNow(false); }
+        worldTick += sec; if (worldTick >= 60) { worldTick = 0; refreshWorld(); }
     }, 500);
 
     window.addEventListener("online", () => { notify("Back online — syncing with Discord Cloud..."); syncCloudNow(false); });
     window.addEventListener("offline", () => { Cloud.setOffline(); renderDiscordHeader(); notify("Offline mode — saving locally!"); });
-    window.addEventListener("beforeunload", () => saveLocal());
+    window.addEventListener("beforeunload", () => { if (booted) saveLocal(); });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
     // Native ArcheAge Rich Hover Tooltip for Gear Slots
@@ -1958,28 +2251,40 @@
     });
     document.getElementById("main-content").addEventListener("mouseleave", () => ttEl.classList.add("hidden"));
 
-    // Boot (Offline-first + Discord Auto-Sync + Character Creation)
+    // Boot (Account-isolated storage + Discord Auto-Sync + Character Creation)
     async function boot() {
-        loadLocal();
+        const user = await Cloud.checkSession();
+        loadLocal(user);
         renderChrome();
         renderMain();
 
-        const user = await Cloud.checkSession();
         if (user) {
             const cloudRes = await Cloud.loadFromCloud();
             if (cloudRes.ok && cloudRes.state) {
                 const cloudMerged = mergeState(cloudRes.state);
+                cloudMerged.ownerDiscordId = user.id;
+                const sameOwner = state.ownerDiscordId === user.id;
                 const cloudNewer = (cloudRes.updatedAt || 0) >= (state.lastSavedAt || 0);
-                if (!state.characterCreated || (cloudMerged.characterCreated && cloudNewer)) {
+                // Always prefer cloud save if local isn't created, belongs to a different account, or is older
+                if (!state.characterCreated || !sameOwner || (cloudMerged.characterCreated && cloudNewer)) {
                     state = cloudMerged;
                     saveLocal();
                     notify(`Loaded Discord Cloud save for ${state.playerName}!`);
                 }
-            } else if (state.characterCreated) {
-                syncCloudNow(false);
+            } else if (cloudRes.reason === "no_save") {
+                // Brand new Discord account on cloud: only migrate local save if it's unowned or already belongs to this user
+                if (state.characterCreated && (!state.ownerDiscordId || state.ownerDiscordId === user.id)) {
+                    state.ownerDiscordId = user.id;
+                    saveLocal();
+                    await syncCloudNow(false);
+                } else {
+                    state = defaultState();
+                    state.ownerDiscordId = user.id;
+                }
             }
         }
 
+        booted = true;
         if (!state.characterCreated) {
             openCharCreate();
         } else {
@@ -1987,6 +2292,7 @@
         }
         renderChrome();
         renderMain();
+        refreshWorld();
         if (user && state.characterCreated) syncCloudNow(false);
     }
 

@@ -20,7 +20,11 @@
         <div class="side-title cyan">Account Completion</div>
         <div id="side-completion"></div>
       </div>
-      <div class="side-card" style="flex:1;display:flex;flex-direction:column;min-height:180px">
+      <div class="side-card" style="min-height:130px;max-height:170px;display:flex;flex-direction:column">
+        <div class="side-title gold">Global World Feed</div>
+        <div class="side-log" id="side-world"><div class="muted">Live rare drops & Mythics appear here...</div></div>
+      </div>
+      <div class="side-card" style="flex:1;display:flex;flex-direction:column;min-height:140px">
         <div class="side-title">Activity Log</div>
         <div class="side-log" id="side-log"></div>
       </div>
@@ -76,31 +80,32 @@
 
       <nav class="foot-nav" id="foot-nav">
         <button class="nav-ic active" data-tab="profs" title="Proficiencies & Folio">
-          <img src="icons/prof_handicrafts.png" alt="Proficiencies" /><span>Skills</span>
+          <img src="icons/nav/skills.png" alt="Proficiencies" /><span>Skills</span>
         </button>
         <button class="nav-ic" data-tab="land" title="Real-Time Land & Farming Plots">
-          <img src="icons/scarecrow.png" alt="Land" /><span>Land</span>
+          <img src="icons/nav/land.png" alt="Land" /><span>Land</span>
+          <span class="nav-badge hidden" id="land-badge">0</span>
         </button>
         <button class="nav-ic" data-tab="bag" title="Inventory Bag & Relics">
-          <img src="icons/coinpurse.png" alt="Bag" /><span>Bag</span>
+          <img src="icons/nav/bag.png" alt="Bag" /><span>Bag</span>
         </button>
         <button class="nav-ic" data-tab="char" title="Character Sheet & Equipped Gear">
-          <img src="icons/head.png" alt="Character" /><span>Char</span>
+          <img src="icons/nav/char.png" alt="Character" /><span>Char</span>
         </button>
         <button class="nav-ic" data-tab="forge" title="Gear & Forge (Regrade, Lunagems, Craft)">
-          <img src="icons/weapon.png" alt="Forge" /><span>Forge</span>
+          <img src="icons/nav/forge.png" alt="Forge" /><span>Forge</span>
         </button>
         <button class="nav-ic" data-tab="combat" title="Combat & World Bosses (0 Labor)">
-          <img src="icons/boss.png" alt="Combat" /><span>Combat</span>
+          <img src="icons/nav/combat.png" alt="Combat" /><span>Combat</span>
         </button>
-        <button class="nav-ic" data-tab="quests" title="Story Quests & Fresh Start">
-          <img src="icons/scroll.png" alt="Quests" /><span>Quests</span>
+        <button class="nav-ic" data-tab="quests" title="Story Quests, Dailies & Fresh Start">
+          <img src="icons/nav/quests.png" alt="Quests" /><span>Quests</span>
         </button>
         <button class="nav-ic" data-tab="shop" title="General Merchant & Upgrades">
-          <img src="icons/tradepack.png" alt="Shop" /><span>Shop</span>
+          <img src="icons/nav/shop.png" alt="Shop" /><span>Shop</span>
         </button>
         <button class="nav-ic" data-tab="leaderboard" title="Global Leaderboard & Rankings">
-          <img src="icons/gilda_star.png" alt="Rank" /><span>Rank</span>
+          <img src="icons/nav/rank.png" alt="Rank" /><span>Rank</span>
         </button>
       </nav>
 
@@ -141,6 +146,11 @@
   <!-- Character Creation Wizard Modal -->
   <div class="modal-backdrop hidden" id="char-create-modal">
     <div class="cc-card" id="cc-card-body"></div>
+  </div>
+
+  <!-- Inspect Player Paperdoll Modal -->
+  <div class="modal-backdrop hidden" id="inspect-modal">
+    <div class="cc-card" style="max-width:640px" id="inspect-modal-body"></div>
   </div>
 
   <!-- Offline Progress Welcome-Back Modal -->

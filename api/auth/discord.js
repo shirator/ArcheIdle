@@ -13,7 +13,6 @@ module.exports = (req, res) => {
         redirect_uri: redirectUri,
         response_type: "code",
         scope: "identify",
-        prompt: "none",
     });
     res.writeHead(302, { Location: `https://discord.com/api/oauth2/authorize?${params.toString()}` });
     res.end();

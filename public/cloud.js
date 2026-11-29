@@ -89,6 +89,57 @@ window.AA_CLOUD = (() => {
         }
     }
 
+    async function inspectPlayer(id) {
+        if (!navigator.onLine || !id) return { ok: false, reason: "Offline" };
+        try {
+            const res = await fetch(`/api/inspect?id=${encodeURIComponent(id)}`, { credentials: "same-origin" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            return data && data.profile ? { ok: true, profile: data.profile } : { ok: false, reason: "Not found" };
+        } catch (err) {
+            return { ok: false, reason: err.message };
+        }
+    }
+
+    async function fetchWorld() {
+        if (!navigator.onLine) return { ok: false, feed: [], demand: {} };
+        try {
+            const res = await fetch("/api/world", { credentials: "same-origin" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            return { ok: true, feed: Array.isArray(data.feed) ? data.feed : [], demand: data.demand || {} };
+        } catch (_) {
+            return { ok: false, feed: [], demand: {} };
+        }
+    }
+
+    async function announceWorld(text, color = "gold") {
+        if (!navigator.onLine || !user || !text) return;
+        try {
+            await fetch("/api/world", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "announce", text, color }),
+            });
+        } catch (_) {}
+    }
+
+    async function reportPackDelivery(packId) {
+        if (!navigator.onLine || !user || !packId) return null;
+        try {
+            const res = await fetch("/api/world", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "pack", packId }),
+            });
+            if (!res.ok) return null;
+            const data = await res.json();
+            return data.demand || null;
+        } catch (_) { return null; }
+    }
+
     async function logout() {
         try {
             await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
@@ -107,6 +158,10 @@ window.AA_CLOUD = (() => {
         loadFromCloud,
         saveToCloud,
         fetchLeaderboard,
+        inspectPlayer,
+        fetchWorld,
+        announceWorld,
+        reportPackDelivery,
         logout,
     };
 })();

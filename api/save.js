@@ -39,6 +39,7 @@ module.exports = async (req, res) => {
             };
             const lbEntry = {
                 name: String(state.playerName || user.displayName || user.username || "Adventurer").slice(0, 20),
+                title: String(state.title || "").slice(0, 24),
                 avatarUrl: user.avatarUrl || "",
                 gs: Math.max(0, Math.round(Number(summary.gs) || 0)),
                 prestige: Math.max(0, Math.floor(Number(state.prestige) || 0)),
