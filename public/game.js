@@ -1238,17 +1238,22 @@
 
         let body = "";
         if (view.forgeMode === "regrade") {
-            const nxt = D.GRADES[g.grade + 1];
+            const tierMax = tr.maxGrade || 10;
+            const atCap = g.grade >= tierMax;
+            const nxt = !atCap ? D.GRADES[g.grade + 1] : null;
+            const nxtTr = D.GEAR_TIERS[g.tier + 1];
             const odds = getRegradeOdds(g.grade);
             body = `
                 <div style="display:flex;justify-content:center;gap:36px;margin:10px 0">
-                    <div style="text-align:center">${framedIc(gearIcon(sDef.key, g.tier), g.grade, 50)}<div class="muted" style="margin-top:4px">${tr.name} ${sDef.label}</div></div>
+                    <div style="text-align:center">${framedIc(gearIcon(sDef.key, g.tier), g.grade, 50)}<div class="muted" style="margin-top:4px">${gearDisplayName(sDef, g.tier)}</div></div>
                     <div style="text-align:center">${framedIc("icons/scroll.png", 2, 50)}<div class="gold" style="margin-top:4px">Scrolls: ${state.items.scroll || 0}</div></div>
                 </div>
                 <div style="text-align:center;margin-bottom:10px">
-                    <div class="gold" style="font-weight:700">[${gr.name}] → [${nxt ? nxt.name : "MAX MYTHIC"}]</div>
-                    <div>Success: <b>${(odds.succ * 100).toFixed(1)}%</b> &nbsp;|&nbsp; Great (+2): <b>${(odds.great * 100).toFixed(1)}%</b></div>
-                    <div class="${odds.canBrk ? "red" : "muted"}" style="font-size:12px">${odds.canBrk ? "WARNING: Failing at Celestial+ crystallizes to [Arcane]!" : odds.canDown ? "Downgrades by 1 on fail." : "Safe Zone."}</div>
+                    <div class="gold" style="font-weight:700">[${gr.name}] → [${nxt ? nxt.name : nxtTr ? `CRAFT ${nxtTr.name}` : "MAX MYTHIC"}] <span class="muted">(Tier Cap: ${D.GRADES[tierMax].name})</span></div>
+                    ${atCap
+                        ? `<div class="cyan" style="margin:4px 0">${nxtTr ? `Tier [${tr.name}] caps at [${D.GRADES[tierMax].name}]. Craft [${nxtTr.name}] in <b>Craft & Set</b> to unlock [${D.GRADES[tierMax + 1].name}]!` : "MAX MYTHIC REACHED!"}</div>`
+                        : `<div>Success: <b>${(odds.succ * 100).toFixed(1)}%</b> &nbsp;|&nbsp; Great (+2): <b>${(odds.great * 100).toFixed(1)}%</b></div>
+                           <div class="${odds.canBrk ? "red" : "muted"}" style="font-size:12px">${odds.canBrk ? "WARNING: Failing at Celestial+ crystallizes to [Arcane]!" : odds.canDown ? "Downgrades by 1 on fail." : "Safe Zone."}</div>`}
                 </div>
                 <div class="sub-tabs" style="justify-content:center">
                     <button class="btn btn-xs ${view.selectedCharm === "none" ? "btn-sel" : ""}" data-act="charm" data-id="none">No Charm</button>
@@ -1257,9 +1262,9 @@
                     <button class="btn btn-xs ${view.useAnchor ? "btn-green" : ""}" data-act="toggle-anchor">Anchor: ${view.useAnchor ? "ON" : "OFF"} (${state.items.anchor || 0})</button>
                 </div>
                 <div class="sub-tabs" style="justify-content:center">
-                    <button class="btn btn-copper" data-act="regrade">Regrade (${fmtGold(gr.cost)})</button>
-                    <button class="btn" data-act="auto-regrade" data-id="5">Auto → Unique</button>
-                    <button class="btn" data-act="auto-regrade" data-id="6">Auto → Cel</button>
+                    <button class="btn btn-copper" data-act="regrade" ${atCap ? "disabled" : ""}>${atCap ? `Capped (${D.GRADES[tierMax].name})` : `Regrade (${fmtGold(gr.cost)})`}</button>
+                    <button class="btn" data-act="auto-regrade" data-id="5" ${atCap || tierMax < 5 ? "disabled" : ""}>Auto → Unique</button>
+                    <button class="btn" data-act="auto-regrade" data-id="6" ${atCap || tierMax < 6 ? "disabled" : ""}>Auto → Cel</button>
                 </div>`;
         } else if (view.forgeMode === "gem") {
             const gt = D.GEM_TIERS[view.selectedGemTier];
@@ -2393,7 +2398,16 @@
 
     function doRegrade(silent) {
         const g = state.gear[view.selectedSlot];
-        if (!g || g.grade >= 10) return false;
+        if (!g) return false;
+        const tr = D.GEAR_TIERS[g.tier] || D.GEAR_TIERS[1];
+        const tierMax = tr.maxGrade || 10;
+        if (g.grade >= tierMax) {
+            if (!silent) {
+                const nxtTr = D.GEAR_TIERS[g.tier + 1];
+                notify(nxtTr ? `[${tr.name}] caps at [${D.GRADES[tierMax].name}]! Craft [${nxtTr.name}] to unlock [${D.GRADES[tierMax + 1].name}].` : "Already MAX MYTHIC!");
+            }
+            return false;
+        }
         const gr = D.GRADES[g.grade];
         if ((state.items.scroll || 0) < 1 || state.gold < gr.cost) { if (!silent) notify("Need 1 Scroll + Gold."); return false; }
         if (view.selectedCharm !== "none" && (state.items[view.selectedCharm] || 0) < 1) { view.selectedCharm = "none"; return false; }
@@ -2404,8 +2418,8 @@
         if (view.useAnchor && gr.brk) state.items.anchor -= 1;
         const odds = getRegradeOdds(g.grade), roll = Math.random();
         const prevGrade = g.grade;
-        if (roll < odds.great && g.grade + 2 <= 10) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
-        else if (roll < odds.succ) { g.grade += 1; if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
+        if (roll < odds.great && g.grade + 2 <= tierMax) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
+        else if (roll < odds.succ) { g.grade = Math.min(tierMax, g.grade + 1); if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
         else if (odds.canBrk) { g.grade = 3; if (!silent) notify("CRYSTALLIZED back to [Arcane]!"); }
         else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) notify(`Downgraded to [${D.GRADES[g.grade].name}].`); }
         else if (!silent) notify(`Regrade failed (stayed [${gr.name}]).`);

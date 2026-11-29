@@ -34,13 +34,13 @@ window.AA_DATA = {
 
     GEAR_TIERS: [
         null,
-        { name: "Quest",       gsMul: 0.65, craftGold: 0,     craftMat: null,         matQty: 0  },
-        { name: "Illustrious", gsMul: 0.82, craftGold: 120,   craftMat: "iron_ingot", matQty: 8  },
-        { name: "Magnificent", gsMul: 1.00, craftGold: 400,   craftMat: "silver_ingot",matQty: 12 },
-        { name: "Epherium",    gsMul: 1.18, craftGold: 1300,  craftMat: "fine_lumber",matQty: 18 },
-        { name: "Delphinad",   gsMul: 1.40, craftGold: 4000,  craftMat: "ayanad_core",matQty: 4  },
-        { name: "Ayanad",      gsMul: 1.70, craftGold: 12000, craftMat: "ayanad_core",matQty: 12 },
-        { name: "Erenor",      gsMul: 2.10, craftGold: 35000, craftMat: "thunder",    matQty: 6  },
+        { name: "Quest",       gsMul: 0.65, maxGrade: 4,  craftGold: 0,     craftMat: null,         matQty: 0  },
+        { name: "Illustrious", gsMul: 0.82, maxGrade: 5,  craftGold: 120,   craftMat: "iron_ingot", matQty: 8  },
+        { name: "Magnificent", gsMul: 1.00, maxGrade: 6,  craftGold: 400,   craftMat: "silver_ingot",matQty: 12 },
+        { name: "Epherium",    gsMul: 1.18, maxGrade: 7,  craftGold: 1300,  craftMat: "fine_lumber",matQty: 18 },
+        { name: "Delphinad",   gsMul: 1.40, maxGrade: 8,  craftGold: 4000,  craftMat: "ayanad_core",matQty: 4  },
+        { name: "Ayanad",      gsMul: 1.70, maxGrade: 9,  craftGold: 12000, craftMat: "ayanad_core",matQty: 12 },
+        { name: "Erenor",      gsMul: 2.10, maxGrade: 10, craftGold: 35000, craftMat: "thunder",    matQty: 6  },
     ],
 
     LUNAFROSTS: [
