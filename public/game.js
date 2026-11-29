@@ -66,6 +66,7 @@
             relics: {},
             prof,
             mastery: {},
+            toolDur: {},
             dailies: { day: "", prog: {}, claimed: {} },
             land: { tier: 1, plots: [null, null] },
             event: { id: null, remaining: 0, cooldown: 95 },
@@ -98,6 +99,7 @@
         const out = { ...def, ...saved };
         out.prof = { ...def.prof, ...(saved.prof || {}) };
         out.mastery = { ...(saved.mastery || {}) };
+        out.toolDur = { ...(saved.toolDur || {}) };
         out.dailies = (saved.dailies && typeof saved.dailies === "object")
             ? { day: saved.dailies.day || "", prog: { ...(saved.dailies.prog || {}) }, claimed: { ...(saved.dailies.claimed || {}) } }
             : { day: "", prog: {}, claimed: {} };
@@ -205,17 +207,56 @@
         return rank;
     }
 
+    const TOOL_REPAIR_MAT = {
+        rod_basic: "lumber", pickaxe_1: "iron_ingot", axe_1: "iron_ingot", rod_novice: "iron_ingot",
+        rod_veteran: "copper_ingot", pickaxe_2: "silver_ingot", axe_2: "silver_ingot",
+        rod_expert: "silver_ingot", rod_master: "fine_lumber", rod_ultimate: "gold_ingot",
+    };
+
+    function getToolDur(id) {
+        if (!id || !TOOL_REPAIR_MAT[id]) return 100;
+        const v = state.toolDur && state.toolDur[id];
+        return v === undefined ? 100 : Math.max(0, Math.min(100, Number(v) || 0));
+    }
+
+    function getActiveToolForProf(profId) {
+        if (profId === "mining") return (state.items.pickaxe_2 || 0) > 0 ? "pickaxe_2" : (state.items.pickaxe_1 || 0) > 0 ? "pickaxe_1" : null;
+        if (profId === "logging") return (state.items.axe_2 || 0) > 0 ? "axe_2" : (state.items.axe_1 || 0) > 0 ? "axe_1" : null;
+        if (profId === "fishing") return [...ROD_ORDER].reverse().find((r) => (state.items[r] || 0) > 0) || null;
+        return null;
+    }
+
+    function getToolRepairCost(id) {
+        if (!id || !TOOL_REPAIR_MAT[id]) return { missing: 0, gold: 0, matId: null, matQty: 0 };
+        const missing = Math.max(0, Math.ceil(100 - getToolDur(id)));
+        if (missing <= 0) return { missing: 0, gold: 0, matId: null, matQty: 0 };
+        const def = itemDef(id);
+        const tierFactor = 1 + (def.grade || 1) * 0.65;
+        const gold = Math.max(3, Math.ceil(missing * 0.45 * tierFactor));
+        const matId = missing >= 15 ? TOOL_REPAIR_MAT[id] : null;
+        const matQty = matId ? Math.max(1, Math.ceil(missing / 35)) : 0;
+        return { missing, gold, matId, matQty };
+    }
+
+    function damageToolDurability(id, amt) {
+        if (!id || !TOOL_REPAIR_MAT[id]) return;
+        const next = Math.max(0, getToolDur(id) - amt);
+        if (!state.toolDur) state.toolDur = {};
+        state.toolDur[id] = next;
+    }
+
     function hasRequiredTool(toolId) {
         if (!toolId) return true;
         const rodIdx = ROD_ORDER.indexOf(toolId);
         if (rodIdx >= 0) {
-            // Owning that rod OR any higher-tier rod satisfies the requirement!
+            // Owning that rod OR any higher-tier rod with durability > 0 satisfies the requirement!
             for (let i = rodIdx; i < ROD_ORDER.length; i++) {
-                if ((state.items[ROD_ORDER[i]] || 0) > 0) return true;
+                const rid = ROD_ORDER[i];
+                if ((state.items[rid] || 0) > 0 && getToolDur(rid) > 0) return true;
             }
             return false;
         }
-        return (state.items[toolId] || 0) > 0;
+        return (state.items[toolId] || 0) > 0 && getToolDur(toolId) > 0;
     }
 
     function getMasteryInfo(recId) {
@@ -271,14 +312,14 @@
         const rk = getProfRank(rec.prof);
         let sec = rec.sec * (1 - rk.timeRed / 100) * (getClassBonus().timeMul || 1.0);
         if (rec.prof === "mining") {
-            if ((state.items.pickaxe_2 || 0) > 0) sec *= 0.70;
-            else if ((state.items.pickaxe_1 || 0) > 0) sec *= 0.85;
+            if ((state.items.pickaxe_2 || 0) > 0 && getToolDur("pickaxe_2") > 0) sec *= 0.70;
+            else if ((state.items.pickaxe_1 || 0) > 0 && getToolDur("pickaxe_1") > 0) sec *= 0.85;
         } else if (rec.prof === "logging") {
-            if ((state.items.axe_2 || 0) > 0) sec *= 0.70;
-            else if ((state.items.axe_1 || 0) > 0) sec *= 0.85;
+            if ((state.items.axe_2 || 0) > 0 && getToolDur("axe_2") > 0) sec *= 0.70;
+            else if ((state.items.axe_1 || 0) > 0 && getToolDur("axe_1") > 0) sec *= 0.85;
         } else if (rec.prof === "fishing") {
             sec *= Math.pow(0.93, state.upgrades.fishing_boat || 0);
-            if ((state.items.rod_ultimate || 0) > 0) sec *= 0.75;
+            if ((state.items.rod_ultimate || 0) > 0 && getToolDur("rod_ultimate") > 0) sec *= 0.75;
         } else if (rec.prof === "commerce") {
             sec *= Math.pow(0.93, state.upgrades.hauler || 0);
         } else {
@@ -509,6 +550,16 @@
 
         state.mastery[rec.id] = (state.mastery[rec.id] || 0) + 1;
         incDaily("actions", 1);
+
+        // Wear down active gathering tool (Pickaxe, Logging Axe, Fishing Rod)
+        const usedTool = getActiveToolForProf(rec.prof);
+        if (usedTool && getToolDur(usedTool) > 0) {
+            const wear = rec.prof === "fishing" ? 1.8 : 1.5;
+            damageToolDurability(usedTool, wear);
+            if (getToolDur(usedTool) <= 0 && !silent) {
+                msgParts.push(`[${itemDef(usedTool).name} BROKEN! Repair it!]`);
+            }
+        }
 
         const isDouble = Math.random() < mInfo.dblChance;
         if (rec.outId) {
@@ -996,6 +1047,18 @@
                     </div>
                     <div class="prof-bar" style="margin:4px 0 0"><div class="prof-bar-fill" style="width:${mInfo.pct}%;background:var(--cyan)"></div></div>
                 </div>
+                ${(() => {
+                    const actTool = getActiveToolForProf(pDef.id);
+                    if (!actTool) return "";
+                    const td = Math.floor(getToolDur(actTool));
+                    const tc = getToolRepairCost(actTool);
+                    const tCls = td <= 20 ? "red" : td <= 50 ? "gold" : "green";
+                    const matTxt = tc.matId ? ` + ${tc.matQty} ${itemDef(tc.matId).name}` : "";
+                    return `<div class="mastery-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${td <= 0 ? "border-color:var(--red)" : ""}">
+                        <div style="font-size:11px"><b>${itemDef(actTool).name}</b>: <span class="${tCls}" style="font-weight:700">${td}%</span>${td <= 0 ? ' <b class="red">(BROKEN)</b>' : ""}</div>
+                        ${tc.missing > 0 ? `<button class="btn btn-xs btn-copper" data-act="repair-tool" data-id="${actTool}" title="Repair cost: ${fmtGold(tc.gold)}${matTxt}">🔧 Repair (${fmtGold(tc.gold)}${matTxt})</button>` : `<span class="green" style="font-size:10.5px">100% OK</span>`}
+                    </div>`;
+                })()}
 
                 <div class="insp-sec-title">Materials <span class="muted" style="font-weight:400">(click any material to jump to its source!)</span></div>
                 <div class="slot-row-5">${matSlots.slice(0, matSlots.length)}</div>
@@ -1095,6 +1158,15 @@
                         </div>
                     </div>
                     <p class="muted bag-desc">${sel.desc}</p>
+                    ${TOOL_REPAIR_MAT[view.selectedBagItem] && qty > 0 ? (() => {
+                        const td = Math.floor(getToolDur(view.selectedBagItem));
+                        const tc = getToolRepairCost(view.selectedBagItem);
+                        const matTxt = tc.matId ? ` + ${tc.matQty} ${itemDef(tc.matId).name}` : "";
+                        return `<div class="mastery-box" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px">
+                            <span style="font-size:11.5px">Durability: <b class="${td <= 20 ? "red" : td <= 50 ? "gold" : "green"}">${td}/100</b></span>
+                            ${tc.missing > 0 ? `<button class="btn btn-xs btn-copper" data-act="repair-tool" data-id="${view.selectedBagItem}">🔧 Repair (${fmtGold(tc.gold)}${matTxt})</button>` : `<span class="green" style="font-size:11px">Full</span>`}
+                        </div>`;
+                    })() : ""}
                     <div style="display:flex;flex-direction:column;gap:7px">
                         ${sel.cat === "food" ? `<button class="btn btn-green" data-act="equip-food" data-id="${view.selectedBagItem}">${state.equippedFood === view.selectedBagItem ? "Equipped (Auto-Eat)" : "Equip for Auto-Eat"}</button>` : ""}
                         ${prod ? `<button class="btn btn-purple" data-act="jump-recipe" data-id="${prod.id}">Go to Source (${prod.prof}: ${prod.name})</button>` : ""}
@@ -1465,8 +1537,10 @@
         const toolBox = (id, fallbackLabel) => {
             if (!id) return `<div class="pd-slot" style="opacity:0.3;border:1px dashed var(--border)" title="No ${fallbackLabel} crafted yet (Handicrafts)"></div>`;
             const it = itemDef(id);
-            return `<div class="pd-slot" data-act="open-prof" data-id="handicrafts" title="Equipped: ${it.name}">
-                ${framedIc(it.icon, it.grade, 50)}
+            const td = Math.floor(getToolDur(id));
+            const brkStyle = td <= 0 ? "box-shadow:inset 0 0 0 2px var(--red);filter:saturate(0.45)" : td <= 20 ? "box-shadow:inset 0 0 0 1px var(--gold)" : "";
+            return `<div class="pd-slot" style="${brkStyle}" data-act="open-prof" data-id="handicrafts" title="Equipped: ${it.name} (${td}% Durability)">
+                ${framedIc(it.icon, it.grade, 50, `<span class="slot-qty ${td <= 20 ? "miss" : "ok"}">${td}%</span>`)}
             </div>`;
         };
 
@@ -2146,6 +2220,17 @@
             state.gear[id].dur = 100;
             saveLocal();
             notify(`Repaired ${id} to 100% (-${fmtGold(c.gold)}${c.matId ? `, -${c.matQty}x ${itemDef(c.matId).name}` : ""})!`);
+        } else if (act === "repair-tool") {
+            const c = getToolRepairCost(id);
+            if (c.missing <= 0) return;
+            if (state.gold < c.gold) { notify(`Need ${fmtGold(c.gold)} to repair ${itemDef(id).name}!`); return; }
+            if (c.matId && (state.items[c.matId] || 0) < c.matQty) { notify(`Need ${c.matQty}x ${itemDef(c.matId).name} to repair ${itemDef(id).name}!`); return; }
+            state.gold -= c.gold;
+            if (c.matId) state.items[c.matId] -= c.matQty;
+            if (!state.toolDur) state.toolDur = {};
+            state.toolDur[id] = 100;
+            saveLocal();
+            notify(`Repaired ${itemDef(id).name} to 100% (-${fmtGold(c.gold)}${c.matId ? `, -${c.matQty}x ${itemDef(c.matId).name}` : ""})!`);
         } else if (act === "repair-all") {
             const sum = getRepairAllSummary();
             if (sum.damaged <= 0) return;
