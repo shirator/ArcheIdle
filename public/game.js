@@ -60,6 +60,7 @@
             honor: 100,
             labor: 2500,
             armorSet: "leather",
+            setPrefix: "flame",
             classKey: "darkrunner",
             classPicked: false,
             prestige: 0,
@@ -193,7 +194,16 @@
     const getEventDef = () => (state.event && state.event.id && state.event.remaining > 0 ? D.EVENTS.find((e) => e.id === state.event.id) : null);
     const isEvent = (id) => { const e = getEventDef(); return e && e.id === id; };
     const getMaxLabor = () => 5000 + (state.upgrades.patron || 0) * 500;
-    const getLaborRegen = () => (2.0 + (state.upgrades.patron || 0) * 0.75) * (hasRelic("nazar") ? 1.2 : 1.0);
+    const NEUTRAL_PREFIX = { name: "", bonus: "Unlocks at Epherium (T4+)", bossMul: 1, critAdd: 0, timeMul: 1, hpMul: 1, drAdd: 0, healMul: 1, honorMul: 1, dropMul: 1, profMul: 1, goldMul: 1, lpMul: 1 };
+    const getPrefixBonus = () => (getHighestTier() >= 4 && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix || "flame"]) ? D.SET_PREFIXES[state.setPrefix || "flame"] : NEUTRAL_PREFIX;
+    const gearDisplayName = (sl, tier) => {
+        const tr = D.GEAR_TIERS[tier] || D.GEAR_TIERS[1];
+        if ((tier || 1) >= 4 && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix || "flame"]) {
+            return `${tr.name} ${D.SET_PREFIXES[state.setPrefix || "flame"].name} ${sl.label}`;
+        }
+        return `${tr.name} ${sl.label}`;
+    };
+    const getLaborRegen = () => (2.0 + (state.upgrades.patron || 0) * 0.75) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
     const getSetBonus = () => D.ARMOR_SETS[state.armorSet] || D.ARMOR_SETS.leather;
     const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
@@ -310,7 +320,7 @@
 
     function getRecipeSec(rec) {
         const rk = getProfRank(rec.prof);
-        let sec = rec.sec * (1 - rk.timeRed / 100) * (getClassBonus().timeMul || 1.0);
+        let sec = rec.sec * (1 - rk.timeRed / 100) * (getClassBonus().timeMul || 1.0) * (getPrefixBonus().timeMul || 1.0);
         if (rec.prof === "mining") {
             if ((state.items.pickaxe_2 || 0) > 0 && getToolDur("pickaxe_2") > 0) sec *= 0.70;
             else if ((state.items.pickaxe_1 || 0) > 0 && getToolDur("pickaxe_1") > 0) sec *= 0.85;
@@ -497,10 +507,10 @@
 
     function getCombatStats() {
         const gs = getTotalGS();
-        const setB = getSetBonus(), clsB = getClassBonus();
-        const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul);
-        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (hasRelic("kraken") ? 1.25 : 1));
-        const dr = Math.min(0.60, gs / 38000 + setB.drAdd);
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
+        const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul * (preB.hpMul || 1));
+        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * (hasRelic("kraken") ? 1.25 : 1));
+        const dr = Math.min(0.65, gs / 38000 + setB.drAdd + (preB.drAdd || 0));
         return { maxHp, dps, dr };
     }
 
@@ -597,7 +607,7 @@
 
         let goldGain = 0;
         if ((rec.goldMax || 0) > 0) {
-            let gMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul();
+            let gMul = setB.goldMul * clsB.goldMul * (getPrefixBonus().goldMul || 1) * getPrestigeGoldMul();
             if (rec.prof === "fishing") gMul *= (1 + (state.upgrades.fishing_boat || 0) * 0.1) * (hasRelic("leviathan") ? 1.4 : 1) * (isEvent("sunfish_frenzy") ? 2 : 1);
             if (rec.prof === "commerce") {
                 const demandPct = getPackDemandPct(rec.id);
@@ -619,7 +629,7 @@
             msgParts.push(`+${gildaGain} Gilda`);
         }
 
-        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
+        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * (getPrefixBonus().profMul || 1) * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
         // Authentic ArcheAge rule: 1 Labor spent = 1 base Proficiency (+25% bonus for multi-material crafts!)
         const baseProf = Math.max(4, Math.round(rec.labor * (rec.mats && rec.mats.length > 0 ? 1.25 : 1.0)));
         const profGain = Math.round(baseProf * xpMul);
@@ -647,18 +657,18 @@
         if ((state.items[fId] || 0) <= 0) return false;
         const fDef = D.FOODS.find((f) => f.id === fId) || D.FOODS[0];
         state.items[fId] -= 1;
-        const healAmt = Math.round(fDef.heal * (getClassBonus().healMul || 1.0));
+        const healAmt = Math.round(fDef.heal * (getClassBonus().healMul || 1.0) * (getPrefixBonus().healMul || 1.0));
         state.combat.hp = Math.min(maxHp, state.combat.hp + healAmt);
         if (!silent) notify(`Auto-Eat: ${fDef.name} (+${healAmt} HP, ${state.items[fId]} left)`);
         return true;
     }
 
     function awardBossKill(def, silent) {
-        const setB = getSetBonus(), clsB = getClassBonus();
-        const goldMul = setB.goldMul * clsB.goldMul * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1);
-        const dropMul = clsB.dropMul * (isEvent("crimson_rift") ? 1.5 : 1);
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
+        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1);
+        const dropMul = clsB.dropMul * (preB.dropMul || 1) * (isEvent("crimson_rift") ? 1.5 : 1);
         const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
-        const h = Math.round(def.honor * clsB.honorMul * (isEvent("crimson_rift") ? 2 : 1));
+        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * (isEvent("crimson_rift") ? 2 : 1));
         const gildaGain = (def.gilda || 0) * (isEvent("abyssal_attack") ? 2 : 1);
         state.gold += g; state.honor += h; state.gilda += gildaGain;
         state.stats.bosses = (state.stats.bosses || 0) + 1;
@@ -1292,13 +1302,23 @@
                     <div style="font-weight:700;font-size:12.5px;color:${state.armorSet === k ? "var(--gold)" : "var(--text)"}">${v.name} Set</div>
                     <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
                 </div>`).join("");
+            const preUnlocked = getHighestTier() >= 4;
+            const prefCards = Object.entries(D.SET_PREFIXES).map(([k, v]) => `
+                <div class="cls-card ${preUnlocked && (state.setPrefix || "flame") === k ? "active" : ""}" style="${preUnlocked ? "" : "opacity:0.45"}" data-act="set-prefix" data-id="${k}">
+                    <div style="font-weight:700;font-size:12px;color:${preUnlocked && (state.setPrefix || "flame") === k ? "var(--gold)" : "var(--text)"}">${v.name}</div>
+                    <div class="cyan" style="font-size:10.5px;margin-top:2px">${v.bonus}</div>
+                </div>`).join("");
             body = `
-                <div class="box" style="margin-bottom:10px">
-                    <div style="font-weight:700;margin-bottom:4px;color:var(--copper)">Armor Set Type (Plate / Leather / Cloth Perks)</div>
+                <div class="box" style="margin-bottom:8px">
+                    <div style="font-weight:700;margin-bottom:4px;color:var(--copper)">Armor Set Type (Plate / Leather / Cloth)</div>
                     <div class="cls-grid" style="grid-template-columns:repeat(3,1fr)">${setCards}</div>
                 </div>
-                <div class="box" style="margin-bottom:10px">
-                    <div class="gold" style="font-weight:700">Craft ${getSetBonus().name} Tier (${tr.name} — ${g.tier}/7)</div>
+                <div class="box" style="margin-bottom:8px">
+                    <div style="font-weight:700;margin-bottom:4px;color:var(--purple)">Crafted Set Prefix ${preUnlocked ? "(Active on Epherium+ T4–T7!)" : "(Unlocks at Epherium Tier 4+)"}</div>
+                    <div class="cls-grid" style="grid-template-columns:repeat(3,1fr)">${prefCards}</div>
+                </div>
+                <div class="box" style="margin-bottom:8px">
+                    <div class="gold" style="font-weight:700">Craft ${getSetBonus().name} Tier (${gearDisplayName(sDef, g.tier)} — ${g.tier}/7)</div>
                     <div style="margin:6px 0">${nxt ? `Next [${nxt.name}]: <b>${fmtGold(nxt.craftGold)}</b>${nxt.craftMat ? ` + <b>${nxt.matQty} ${itemDef(nxt.craftMat).name}</b> (have ${state.items[nxt.craftMat] || 0})` : ""}` : "MAX TIER [Erenor]!"}</div>
                     <div class="sub-tabs" style="margin-bottom:0">
                         <button class="btn btn-copper" data-act="craft-tier" ${nxt ? "" : "disabled"}>${nxt ? `Craft ${getSetBonus().name} ${nxt.name}` : "MAX"}</button>
@@ -1616,11 +1636,12 @@
                         <div class="pd-name">${escHtml(state.playerName)}</div>
                         ${state.title ? `<div class="title-chip">&lt;${escHtml(state.title)}&gt;</div>` : ""}
                         <div class="pd-emblem">${framedIc(gearIcon("weapon", state.gear.weapon.tier), state.gear.weapon.grade, 60)}</div>
-                        <div class="gold" style="font-weight:700;font-size:13.5px">${clsB.name} • ${setB.name}</div>
+                        <div class="gold" style="font-weight:700;font-size:13.5px">${clsB.name} • ${setB.name}${getPrefixBonus().name ? ` ${getPrefixBonus().name}` : ""}</div>
                         <div class="muted" style="font-size:10.5px">${clsB.trees}</div>
                         <div class="cyan" style="font-size:11.5px">${clsB.bonus}</div>
                         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;justify-content:center">
                             <button class="btn btn-xs btn-copper" data-act="inspect-gear" data-id="weapon">Forge →</button>
+                            <button class="btn btn-xs btn-purple" data-act="open-encyclopedia">📖 Encyclopedia</button>
                             <button class="btn btn-xs" data-act="toggle-skillmgr">${view.showSkillMgr ? "Close Class" : `Class (${respecCost > 0 ? respecCost + "g" : "Free"})`}</button>
                             <button class="btn btn-xs" data-act="toggle-titlemgr">${view.showTitleMgr ? "Close Titles" : "Titles"}</button>
                             ${getRepairAllSummary().damaged > 0 ? `<button class="btn btn-xs btn-green" data-act="repair-all" title="Repair all damaged gear using Gold + Tier materials">🔧 Repair All</button>` : ""}
@@ -2208,6 +2229,46 @@
                 Cloud.announceWorld(`${state.playerName} crafted an [Erenor] ${sDef ? sDef.label : "Gear"}!`, "gold");
             }
         } else if (act === "set-armor") { state.armorSet = id; saveLocal(); }
+        else if (act === "set-prefix") {
+            if (getHighestTier() < 4) { notify("Craft any [Epherium] (Tier 4+) piece first to unlock Set Prefixes!"); return; }
+            state.setPrefix = id; saveLocal();
+            notify(`Equipped [${D.SET_PREFIXES[id].name}] Set Prefix (${D.SET_PREFIXES[id].bonus})!`);
+        } else if (act === "open-encyclopedia") {
+            const modal = document.getElementById("inspect-modal");
+            const body = document.getElementById("inspect-modal-body");
+            if (!modal || !body) return;
+            const tierRows = [1, 2, 3, 4, 5, 6, 7].map((t) => {
+                const td = D.GEAR_TIERS[t];
+                const icons = ["head", "chest", "gloves", "legs", "boots", "weapon", "bow"].map((sk) => framedIc(gearIcon(sk, t), Math.min(10, t + 2), 34)).join("");
+                const costTxt = td.craftGold > 0 ? `${fmtGold(td.craftGold)}${td.craftMat ? ` + ${td.matQty}x ${itemDef(td.craftMat).name}` : ""}` : "Starter Gear";
+                return `<div class="box" style="margin-bottom:8px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <span class="gold" style="font-weight:700">Tier ${t}: ${td.name}${t >= 4 ? " (Supports Prefixes!)" : ""}</span>
+                        <span class="cyan" style="font-size:11.5px">${td.gsMul.toFixed(2)}x GS • ${costTxt}</span>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">${icons}</div>
+                </div>`;
+            }).join("");
+            const prefHtml = Object.entries(D.SET_PREFIXES).map(([k, v]) => `
+                <div class="cls-card">
+                    <div class="gold" style="font-weight:700;font-size:12px">Epherium / Delphinad / Ayanad ${v.name}</div>
+                    <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
+                </div>`).join("");
+            body.innerHTML = `
+                <div class="cc-hdr" style="margin-bottom:10px">
+                    <div>
+                        <div style="font-size:17px;font-weight:700;color:var(--gold)">📖 Armor & Tier Encyclopedia</div>
+                        <div class="muted">Inspect all 7 Gear Tiers and Epherium+ Set Prefixes (Flame, Lightning, Life, Earth, Wave, Gale).</div>
+                    </div>
+                    <button class="btn btn-xs" id="inspect-close-btn">✕ Close</button>
+                </div>
+                <div class="cc-label">Crafted Set Prefixes (Unlock at Tier 4 Epherium+)</div>
+                <div class="cls-grid" style="margin-bottom:12px">${prefHtml}</div>
+                <div class="cc-label">All 7 Gear Tiers (Quest → Erenor)</div>
+                <div style="max-height:310px;overflow-y:auto;padding-right:4px">${tierRows}</div>`;
+            modal.classList.remove("hidden");
+            return;
+        }
         else if (act === "toggle-skillmgr") { view.showSkillMgr = !view.showSkillMgr; view.showTitleMgr = false; }
         else if (act === "toggle-titlemgr") { view.showTitleMgr = !view.showTitleMgr; view.showSkillMgr = false; }
         else if (act === "set-title") {

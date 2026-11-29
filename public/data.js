@@ -63,6 +63,16 @@ window.AA_DATA = {
         cloth:   { name: "Cloth",   bonus: "+15% Prof XP, +12% Gold & +10% M.DR", bossMul: 1.04, goldMul: 1.12, profMul: 1.15, hpMul: 1.00, drAdd: 0.02 },
     },
 
+    // ArcheAge Crafted Armor Set Prefixes (Unlocked at Tier 4+ Epherium / Delphinad / Ayanad / Erenor)
+    SET_PREFIXES: {
+        flame:     { name: "Flame",     bonus: "+18% Combat DPS & +8% Crit",      bossMul: 1.18, critAdd: 0.08, timeMul: 1.00, hpMul: 1.00, drAdd: 0.00, healMul: 1.00, honorMul: 1.00, dropMul: 1.00, profMul: 1.00, goldMul: 1.00, lpMul: 1.00 },
+        lightning: { name: "Lightning", bonus: "+12% Combat DPS & -10% Time",     bossMul: 1.12, critAdd: 0.00, timeMul: 0.90, hpMul: 1.00, drAdd: 0.00, healMul: 1.00, honorMul: 1.00, dropMul: 1.00, profMul: 1.00, goldMul: 1.00, lpMul: 1.00 },
+        life:      { name: "Life",      bonus: "+25% HP/Heal & +15% Honor",       bossMul: 1.00, critAdd: 0.00, timeMul: 1.00, hpMul: 1.25, drAdd: 0.00, healMul: 1.25, honorMul: 1.15, dropMul: 1.00, profMul: 1.00, goldMul: 1.00, lpMul: 1.00 },
+        earth:     { name: "Earth",     bonus: "+30% Max HP & +10% DR",           bossMul: 1.00, critAdd: 0.00, timeMul: 1.00, hpMul: 1.30, drAdd: 0.10, healMul: 1.00, honorMul: 1.00, dropMul: 1.00, profMul: 1.00, goldMul: 1.00, lpMul: 1.00 },
+        wave:      { name: "Wave",      bonus: "+20% Rare Drops & +15% Prof XP",  bossMul: 1.00, critAdd: 0.00, timeMul: 1.00, hpMul: 1.00, drAdd: 0.00, healMul: 1.00, honorMul: 1.00, dropMul: 1.20, profMul: 1.15, goldMul: 1.00, lpMul: 1.00 },
+        gale:      { name: "Gale",      bonus: "+18% All Gold & +15% LP Regen",   bossMul: 1.00, critAdd: 0.00, timeMul: 1.00, hpMul: 1.00, drAdd: 0.00, healMul: 1.00, honorMul: 1.00, dropMul: 1.00, profMul: 1.00, goldMul: 1.18, lpMul: 1.15 },
+    },
+
     CLASSES: {
         darkrunner:  { name: "Darkrunner",  trees: "Battlerage / Shadowplay / Auramancy", bonus: "+20% DPS & 22% Crit (2x Hit)",         bossMul: 1.20, goldMul: 1.00, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0.22, burstChance: 0,    evasion: 0,    regenPct: 0    },
         spellsinger: { name: "Spellsinger", trees: "Sorcery / Songcraft / Shadowplay",    bonus: "+18% Rare Drops & 18% Meteor (2.4x)",  bossMul: 1.12, goldMul: 1.00, dropMul: 1.18, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0,    burstChance: 0.18, evasion: 0,    regenPct: 0    },
