@@ -44,7 +44,7 @@
 
     function defaultState() {
         const gear = {};
-        D.GEAR_SLOTS.forEach((s) => { gear[s.key] = { tier: 1, grade: 1, temper: 0, gems: [], frost: 0 }; });
+        D.GEAR_SLOTS.forEach((s) => { gear[s.key] = { tier: 1, grade: 1, temper: 0, gems: [], frost: 0, dur: 100 }; });
         const prof = {};
         D.PROFICIENCIES.forEach((p) => { prof[p.id] = 0; });
         return {
@@ -125,6 +125,7 @@
                 temper: Number(g.temper) || 0,
                 gems: Array.isArray(g.gems) ? g.gems : [],
                 frost: Number(g.frost) || 0,
+                dur: g.dur === undefined ? 100 : Math.max(0, Math.min(100, Number(g.dur) || 0)),
             };
         });
         return out;
@@ -393,6 +394,47 @@
         }
     }
 
+    const REPAIR_MAT_BY_TIER = [null, null, "iron_ingot", "copper_ingot", "silver_ingot", "fine_lumber", "polished_oil", "gold_ingot"];
+
+    function getRepairCost(key) {
+        const g = state.gear[key];
+        if (!g) return { missing: 0, gold: 0, matId: null, matQty: 0 };
+        const dur = g.dur === undefined ? 100 : g.dur;
+        const missing = Math.max(0, Math.ceil(100 - dur));
+        if (missing <= 0) return { missing: 0, gold: 0, matId: null, matQty: 0 };
+        const gold = Math.max(2, Math.ceil(missing * (0.4 + g.tier * 0.55)));
+        const matId = missing >= 10 ? (REPAIR_MAT_BY_TIER[g.tier] || null) : null;
+        const matQty = matId ? Math.max(1, Math.ceil(missing / 35)) : 0;
+        return { missing, gold, matId, matQty };
+    }
+
+    function getRepairAllSummary() {
+        let gold = 0, damaged = 0;
+        const mats = {};
+        D.GEAR_SLOTS.forEach((s) => {
+            const c = getRepairCost(s.key);
+            if (c.missing > 0) {
+                damaged++;
+                gold += c.gold;
+                if (c.matId && c.matQty > 0) mats[c.matId] = (mats[c.matId] || 0) + c.matQty;
+            }
+        });
+        return { damaged, gold, mats };
+    }
+
+    function damageGearDurability(amount, allSlots = false) {
+        if (allSlots) {
+            D.GEAR_SLOTS.forEach((s) => {
+                const g = state.gear[s.key];
+                if (g) g.dur = Math.max(0, (g.dur === undefined ? 100 : g.dur) - amount);
+            });
+        } else {
+            const sl = D.GEAR_SLOTS[Math.floor(Math.random() * D.GEAR_SLOTS.length)];
+            const g = state.gear[sl.key];
+            if (g) g.dur = Math.max(0, (g.dur === undefined ? 100 : g.dur) - amount);
+        }
+    }
+
     function getSlotGS(key) {
         const sDef = D.GEAR_SLOTS.find((s) => s.key === key);
         const g = state.gear[key];
@@ -401,7 +443,10 @@
         const tr = D.GEAR_TIERS[g.tier] || D.GEAR_TIERS[1];
         const fr = D.LUNAFROSTS[g.frost || 0] || D.LUNAFROSTS[0];
         const gemGS = (g.gems || []).reduce((acc, t) => acc + ((D.GEM_TIERS[t] && D.GEM_TIERS[t].gs) || 45), 0);
-        return Math.round(gr.gs * tr.gsMul * sDef.gsMul) + (g.temper || 0) * D.TEMPER_GS + gemGS + (fr.gs || 0);
+        const rawGS = Math.round(gr.gs * tr.gsMul * sDef.gsMul) + (g.temper || 0) * D.TEMPER_GS + gemGS + (fr.gs || 0);
+        const dur = g.dur === undefined ? 100 : g.dur;
+        const durMul = dur <= 0 ? 0.50 : dur <= 20 ? 0.85 : 1.0;
+        return Math.round(rawGS * durMul);
     }
     const getTotalGS = () => D.GEAR_SLOTS.reduce((acc, s) => acc + getSlotGS(s.key), 0);
     const getHighestGrade = () => Math.max(...D.GEAR_SLOTS.map((s) => (state.gear[s.key] && state.gear[s.key].grade) || 0));
@@ -1074,12 +1119,14 @@
             const sg = state.gear[sl.key];
             const sgr = D.GRADES[sg.grade];
             const str = D.GEAR_TIERS[sg.tier];
+            const dur = Math.floor(sg.dur === undefined ? 100 : sg.dur);
+            const durCls = dur <= 20 ? "red" : dur <= 50 ? "gold" : "green";
             return `<div class="item-row ${sl.key === view.selectedSlot ? "active" : ""}" style="cursor:pointer" data-act="sel-slot" data-id="${sl.key}" data-tt-gear="${sl.key}">
                 <div class="item-row-l">
                     ${framedIc(gearIcon(sl.key, sg.tier), sg.grade, 36)}
                     <div>
                         <div style="font-weight:700;color:${sgr.color};font-size:13px">${str.name} ${sl.label}</div>
-                        <div class="muted">[${sgr.name}] +${sg.temper} • ${(sg.gems || []).length}/6G • ${getSlotGS(sl.key)} GS</div>
+                        <div class="muted">[${sgr.name}] +${sg.temper} • ${getSlotGS(sl.key)} GS • <span class="${durCls}">${dur}%</span></div>
                     </div>
                 </div>
             </div>`;
@@ -1166,10 +1213,23 @@
                 </div>`;
         }
 
+        const repSlot = getRepairCost(sDef.key);
+        const repAll = getRepairAllSummary();
+        const repSlotMatTxt = repSlot.matId ? ` + ${repSlot.matQty} ${itemDef(repSlot.matId).name}` : "";
+        const repBar = repAll.damaged > 0 ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#1a1714;border:1px solid ${repSlot.missing > 0 && (g.dur || 0) <= 20 ? "var(--red)" : "var(--border)"};border-radius:4px;padding:6px 9px;margin-bottom:10px">
+                <div style="font-size:11.5px"><b>Durability:</b> <span class="${(g.dur || 0) <= 20 ? "red" : (g.dur || 0) <= 50 ? "gold" : "green"}">${Math.floor(g.dur === undefined ? 100 : g.dur)}/100</span>${repSlot.missing > 0 ? ` <span class="muted">(Repair: ${fmtGold(repSlot.gold)}${repSlotMatTxt})</span>` : ""}</div>
+                <div style="display:flex;gap:5px">
+                    ${repSlot.missing > 0 ? `<button class="btn btn-xs btn-copper" data-act="repair-slot" data-id="${sDef.key}">🔧 Repair Slot</button>` : ""}
+                    <button class="btn btn-xs btn-green" data-act="repair-all">🔧 Repair All (${fmtGold(repAll.gold)})</button>
+                </div>
+            </div>` : "";
+
         return `<div class="split-2" style="grid-template-columns:280px 1fr">
             <div class="box"><div class="list-col">${left}</div></div>
             <div class="box">
                 <div class="sub-tabs">${[["regrade", "Regrade"], ["gem", "Lunagems"], ["temper", "Temper/Frost"], ["craft", "Craft & Set"]].map(([k, t]) => `<button class="btn btn-xs ${view.forgeMode === k ? "btn-sel" : ""}" data-act="forge-mode" data-id="${k}">${t}</button>`).join("")}</div>
+                ${repBar}
                 ${body}
             </div>
         </div>`;
@@ -1390,7 +1450,9 @@
         const makeSlot = (key) => {
             const sl = D.GEAR_SLOTS.find((s) => s.key === key);
             const g = state.gear[key];
-            return `<div class="pd-slot" data-act="inspect-gear" data-id="${key}" data-tt-gear="${key}">
+            const dur = g.dur === undefined ? 100 : g.dur;
+            const brkStyle = dur <= 0 ? "box-shadow:inset 0 0 0 2px var(--red);filter:saturate(0.45)" : dur <= 20 ? "box-shadow:inset 0 0 0 1px var(--gold)" : "";
+            return `<div class="pd-slot" style="${brkStyle}" data-act="inspect-gear" data-id="${key}" data-tt-gear="${key}">
                 ${framedIc(gearIcon(key, g.tier), g.grade, 50, `<span class="slot-qty ok">+${g.temper}</span>`)}
             </div>`;
         };
@@ -1465,6 +1527,7 @@
                             <button class="btn btn-xs btn-copper" data-act="inspect-gear" data-id="weapon">Forge →</button>
                             <button class="btn btn-xs" data-act="toggle-skillmgr">${view.showSkillMgr ? "Close Class" : `Class (${respecCost > 0 ? respecCost + "g" : "Free"})`}</button>
                             <button class="btn btn-xs" data-act="toggle-titlemgr">${view.showTitleMgr ? "Close Titles" : "Titles"}</button>
+                            ${getRepairAllSummary().damaged > 0 ? `<button class="btn btn-xs btn-green" data-act="repair-all" title="Repair all damaged gear using Gold + Tier materials">🔧 Repair All</button>` : ""}
                         </div>
                     </div>
                     <div class="pd-col">${rightSlots.map(makeSlot).join("")}</div>
@@ -2073,6 +2136,30 @@
         }
         else if (act === "inspect-player") { openInspectPlayer(id); return; }
         else if (act === "item-uses") { openItemUsesModal(id); return; }
+        else if (act === "repair-slot") {
+            const c = getRepairCost(id);
+            if (c.missing <= 0) return;
+            if (state.gold < c.gold) { notify(`Need ${fmtGold(c.gold)} to repair!`); return; }
+            if (c.matId && (state.items[c.matId] || 0) < c.matQty) { notify(`Need ${c.matQty}x ${itemDef(c.matId).name} to repair!`); return; }
+            state.gold -= c.gold;
+            if (c.matId) state.items[c.matId] -= c.matQty;
+            state.gear[id].dur = 100;
+            saveLocal();
+            notify(`Repaired ${id} to 100% (-${fmtGold(c.gold)}${c.matId ? `, -${c.matQty}x ${itemDef(c.matId).name}` : ""})!`);
+        } else if (act === "repair-all") {
+            const sum = getRepairAllSummary();
+            if (sum.damaged <= 0) return;
+            if (state.gold < sum.gold) { notify(`Need ${fmtGold(sum.gold)} to repair all gear!`); return; }
+            for (const [mId, q] of Object.entries(sum.mats)) {
+                if ((state.items[mId] || 0) < q) { notify(`Need ${q}x ${itemDef(mId).name} to repair all gear!`); return; }
+            }
+            state.gold -= sum.gold;
+            for (const [mId, q] of Object.entries(sum.mats)) state.items[mId] -= q;
+            D.GEAR_SLOTS.forEach((s) => { if (state.gear[s.key]) state.gear[s.key].dur = 100; });
+            saveLocal();
+            const matStr = Object.entries(sum.mats).map(([mId, q]) => `-${q}x ${itemDef(mId).name}`).join(", ");
+            notify(`Repaired all ${sum.damaged} gear pieces (-${fmtGold(sum.gold)}${matStr ? `, ${matStr}` : ""})!`);
+        }
         else if (act === "set-class") {
             if (state.classKey === id && state.classPicked) { view.showSkillMgr = false; return; }
             const fee = state.classPicked ? (150 + state.level * 25) : 0;
@@ -2225,15 +2312,17 @@
                     const dodged = clsB.evasion && Math.random() < clsB.evasion;
                     if (!dodged) {
                         state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
+                        damageGearDurability(0.8, false);
                     }
                     tryAutoEat(maxHp, false);
                     if (state.combat.hp <= 0) {
                         const repairFee = Math.min(state.gold, Math.min(500, Math.max(10, Math.round(state.gold * 0.05))));
                         state.gold = Math.max(0, state.gold - repairFee);
+                        damageGearDurability(12, true);
                         state.combat.hp = Math.max(1, Math.round(maxHp * 0.25));
                         state.active = null;
                         saveLocal();
-                        notify(`Defeated by ${b.name}! Paid ${fmtGold(repairFee)} Gear Repair.`);
+                        notify(`Defeated by ${b.name}! Paid ${fmtGold(repairFee)} & lost 12% Gear Durability.`);
                     }
                 }
                 state.combat.enemyHp -= dmg;
@@ -2286,6 +2375,7 @@
             </div>
             <div class="tt-sec">
                 <div>Slot: <b>${sl.label}</b> &nbsp;•&nbsp; Tier ${g.tier}/7</div>
+                <div>Durability: <span class="${(g.dur === undefined ? 100 : g.dur) <= 20 ? "red" : (g.dur === undefined ? 100 : g.dur) <= 50 ? "gold" : "green"}">${Math.floor(g.dur === undefined ? 100 : g.dur)} / 100</span>${(g.dur === undefined ? 100 : g.dur) <= 0 ? ' <b class="red">(BROKEN -50% GS)</b>' : (g.dur === undefined ? 100 : g.dur) <= 20 ? ' <b class="gold">(LOW -15% GS)</b>' : ""}</div>
                 <div>Tempering: <span class="cyan">+${g.temper} / ${D.MAX_TEMPER}</span> (+${g.temper * D.TEMPER_GS} GS)</div>
                 ${fr.gs > 0 ? `<div class="green">Lunafrost: ${fr.name} (+${fr.gs} GS)</div>` : ""}
             </div>
