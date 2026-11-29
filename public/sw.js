@@ -1,4 +1,4 @@
-const CACHE_NAME = "aa-idle-web-v7.12";
+const CACHE_NAME = "aa-idle-web-v7.13";
 const ASSETS = [
   "./",
   "./index.html",

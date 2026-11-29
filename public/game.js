@@ -553,13 +553,15 @@
         state.mastery[rec.id] = (state.mastery[rec.id] || 0) + 1;
         incDaily("actions", 1);
 
-        // Wear down active gathering tool (Pickaxe, Logging Axe, Fishing Rod)
+        // Wear down active gathering tool gently (~400-700 actions per full repair)
         const usedTool = getActiveToolForProf(rec.prof);
         if (usedTool && getToolDur(usedTool) > 0) {
-            const wear = rec.prof === "fishing" ? 1.8 : 1.5;
+            const def = itemDef(usedTool);
+            const tierFactor = Math.max(0.55, 1 - (def.grade || 1) * 0.08);
+            const wear = (rec.prof === "fishing" ? 0.25 : 0.20) * tierFactor;
             damageToolDurability(usedTool, wear);
             if (getToolDur(usedTool) <= 0 && !silent) {
-                msgParts.push(`[${itemDef(usedTool).name} BROKEN! Repair it!]`);
+                msgParts.push(`[${def.name} BROKEN! Repair it!]`);
             }
         }
 
@@ -2399,17 +2401,17 @@
                     const dodged = clsB.evasion && Math.random() < clsB.evasion;
                     if (!dodged) {
                         state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
-                        damageGearDurability(0.8, false);
+                        damageGearDurability(0.25, false);
                     }
                     tryAutoEat(maxHp, false);
                     if (state.combat.hp <= 0) {
                         const repairFee = Math.min(state.gold, Math.min(500, Math.max(10, Math.round(state.gold * 0.05))));
                         state.gold = Math.max(0, state.gold - repairFee);
-                        damageGearDurability(12, true);
+                        damageGearDurability(8, true);
                         state.combat.hp = Math.max(1, Math.round(maxHp * 0.25));
                         state.active = null;
                         saveLocal();
-                        notify(`Defeated by ${b.name}! Paid ${fmtGold(repairFee)} & lost 12% Gear Durability.`);
+                        notify(`Defeated by ${b.name}! Paid ${fmtGold(repairFee)} & lost 8% Gear Durability.`);
                     }
                 }
                 state.combat.enemyHp -= dmg;
