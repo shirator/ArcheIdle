@@ -556,8 +556,8 @@ body {
 }
 .pd-lv { font-size: 26px; font-weight: 700; color: var(--copper); line-height: 1; }
 .pd-name { font-size: 16px; font-weight: 700; color: var(--green); }
-.pd-emblem { width: 76px; height: 76px; border-radius: 50%; border: 2px solid var(--border-hi); background: #171412; display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 6px 0; }
-.pd-emblem img { width: 58px; height: 58px; border-radius: 50%; }
+.pd-emblem { display: flex; align-items: center; justify-content: center; margin: 6px 0; }
+.pd-emblem .aa-ic { border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55); }
 .pd-tools { display: flex; justify-content: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 
 .lb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
