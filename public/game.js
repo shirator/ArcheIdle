@@ -304,6 +304,85 @@
         return D.RECIPES.find((r) => r.outId === itemId || (r.bonusOut && r.bonusOut.id === itemId) || r.rareMat === itemId);
     }
 
+    function findItemUses(itemId) {
+        const uses = [];
+        D.RECIPES.forEach((r) => {
+            const mat = (r.mats || []).find((m) => m.id === itemId);
+            if (mat) {
+                const out = r.outId ? itemDef(r.outId) : { icon: (D.PROFICIENCIES.find((p) => p.id === r.prof) || {}).icon || "icons/coinpurse.png", grade: 2 };
+                uses.push({ kind: "recipe", id: r.id, name: r.name, sub: `${r.prof} • Needs ${mat.qty}x`, icon: out.icon, grade: out.grade });
+            } else if (r.reqTool === itemId) {
+                const pDef = D.PROFICIENCIES.find((p) => p.id === r.prof);
+                uses.push({ kind: "recipe", id: r.id, name: r.name, sub: `${r.prof} • Required Tool`, icon: (pDef && pDef.icon) || "icons/prof_fishing.png", grade: 2 });
+            }
+        });
+        D.GEAR_TIERS.forEach((t, idx) => {
+            if (t && t.craftMat === itemId) {
+                uses.push({ kind: "forge", id: "craft", name: `Craft [${t.name}] Gear (Tier ${idx})`, sub: `Forge → Craft & Set • Needs ${t.matQty}x`, icon: gearIcon("weapon", idx), grade: Math.min(10, idx + 2) });
+            }
+        });
+        D.LAND_CROPS.forEach((c) => {
+            if (c.inMat && c.inMat.id === itemId) {
+                uses.push({ kind: "land", id: c.id, name: `Plant ${c.name}`, sub: `Land • Needs ${c.inMat.qty}x`, icon: c.icon, grade: 2 });
+            }
+        });
+        return uses;
+    }
+
+    function openItemUsesModal(itemId) {
+        if (!itemId) return;
+        const modal = document.getElementById("inspect-modal");
+        const body = document.getElementById("inspect-modal-body");
+        if (!modal || !body) return;
+        const it = itemDef(itemId);
+        const prod = findProducerRecipe(itemId);
+        const uses = findItemUses(itemId);
+        const qty = state.items[itemId] || 0;
+
+        const usesHtml = uses.length
+            ? uses.map((u) => {
+                const act = u.kind === "recipe" ? `data-act="uses-jump-recipe" data-id="${u.id}"`
+                    : u.kind === "forge" ? `data-act="uses-jump-forge"`
+                    : `data-act="uses-jump-land" data-id="${u.id}"`;
+                return `<div class="item-row" style="cursor:pointer" ${act}>
+                    <div class="item-row-l">
+                        ${framedIc(u.icon, u.grade, 32)}
+                        <div>
+                            <div style="font-weight:700;font-size:13px">${escHtml(u.name)}</div>
+                            <div class="muted" style="font-size:11px">${escHtml(u.sub)}</div>
+                        </div>
+                    </div>
+                    <span class="gold" style="font-size:11.5px;font-weight:700">Go →</span>
+                </div>`;
+            }).join("")
+            : `<div class="muted" style="padding:10px 4px">${it.cat === "food" ? "Equip in Combat for Auto-Eat healing." : it.cat === "forge" ? "Used in the Forge tab (Regrade, Lunagems, Temper)." : "No crafting recipes use this item — safe to sell or use directly."}</div>`;
+
+        body.innerHTML = `
+            <div class="cc-hdr" style="margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                    ${framedIc(it.icon, it.grade, 44)}
+                    <div>
+                        <div style="font-size:16px;font-weight:700;color:${gradeCol(it.grade)}">${escHtml(it.name)}</div>
+                        <div class="muted">In Bag: <b style="color:#fff">${qty}</b> • Sell: <span class="gold">${it.sell > 0 ? fmtGold(it.sell) : "N/A"}</span></div>
+                    </div>
+                </div>
+                <button class="btn btn-xs" id="inspect-close-btn">✕ Close</button>
+            </div>
+            <p class="muted" style="margin-bottom:10px">${escHtml(it.desc || "")}</p>
+            ${prod ? `<div style="margin-bottom:10px">
+                <div class="cc-label">Source (Where to Get)</div>
+                <div class="item-row" style="cursor:pointer" data-act="uses-jump-recipe" data-id="${prod.id}">
+                    <div><b>${escHtml(prod.name)}</b> <span class="muted">(${escHtml(prod.prof)})</span></div>
+                    <span class="cyan" style="font-size:11.5px;font-weight:700">Go to Source →</span>
+                </div>
+            </div>` : ""}
+            <div>
+                <div class="cc-label">Used In (${uses.length})</div>
+                <div class="list-col" style="max-height:280px">${usesHtml}</div>
+            </div>`;
+        modal.classList.remove("hidden");
+    }
+
     function addCharXp(amount) {
         const needed = () => Math.floor(250 * Math.pow(1.22, state.level - 1));
         state.charXp = (state.charXp || 0) + amount;
@@ -856,7 +935,7 @@
                 <div class="craft-item-box">
                     ${framedIc(out.icon, out.grade, 48)}
                     <div>
-                        <div class="craft-item-name" style="color:${gradeCol(out.grade)}">${sel.name}${demandPct ? `<span class="pack-pill" style="color:${demandCol}">${demandPct}% Demand</span>` : ""}</div>
+                        <div class="craft-item-name" style="color:${gradeCol(out.grade)}">${sel.name}${sel.outId ? ` <button class="btn btn-xs" style="padding:1px 6px;margin-left:4px" data-act="item-uses" data-id="${sel.outId}" title="See everything this item is used for">🔍</button>` : ""}${demandPct ? `<span class="pack-pill" style="color:${demandCol}">${demandPct}% Demand</span>` : ""}</div>
                         <div class="craft-req">
                             <div class="${state.labor >= lCost ? "green" : "red"}">Req. Labor: ${lCost}</div>
                             <div class="${hasProf ? "green" : "red"}">${pDef.name} ${fmtNum(pVal)} / ${fmtNum(sel.reqProf || 0)}</div>
@@ -962,9 +1041,12 @@
                 <div class="box bag-insp">
                     <div class="craft-item-box">
                         ${framedIc(sel.icon, sel.grade, 48)}
-                        <div>
-                            <div class="craft-item-name" style="color:${gradeCol(sel.grade)}">${sel.name}</div>
-                            <div class="muted">In Bag: <b style="color:#fff">${qty}</b> • Sell: <span class="gold">${sel.sell > 0 ? fmtGold(sel.sell) : "N/A"}</span></div>
+                        <div style="flex:1;min-width:0">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                                <div class="craft-item-name" style="color:${gradeCol(sel.grade)};margin-bottom:0">${sel.name}</div>
+                                <button class="btn btn-xs" data-act="item-uses" data-id="${view.selectedBagItem}" title="Inspect all recipes & upgrades that use this item">🔍 Uses</button>
+                            </div>
+                            <div class="muted" style="margin-top:3px">In Bag: <b style="color:#fff">${qty}</b> • Sell: <span class="gold">${sel.sell > 0 ? fmtGold(sel.sell) : "N/A"}</span></div>
                         </div>
                     </div>
                     <p class="muted bag-desc">${sel.desc}</p>
@@ -1654,6 +1736,22 @@
     document.getElementById("inspect-modal").addEventListener("click", (e) => {
         if (e.target.id === "inspect-modal" || e.target.closest("#inspect-close-btn")) {
             document.getElementById("inspect-modal").classList.add("hidden");
+            return;
+        }
+        const el = e.target.closest("[data-act]");
+        if (!el) return;
+        const act = el.dataset.act, id = el.dataset.id;
+        if (act === "uses-jump-recipe") {
+            document.getElementById("inspect-modal").classList.add("hidden");
+            jumpToRecipe(id);
+        } else if (act === "uses-jump-forge") {
+            document.getElementById("inspect-modal").classList.add("hidden");
+            view.forgeMode = "craft";
+            switchTab("forge");
+        } else if (act === "uses-jump-land") {
+            document.getElementById("inspect-modal").classList.add("hidden");
+            view.selectedSeed = id;
+            switchTab("land");
         }
     });
 
@@ -1974,6 +2072,7 @@
             notify(`Daily Claimed! +${d.rewardGold}g, +${d.rewardGilda} Gilda, +${d.rewardHonor}H, +${d.rewardQty}x ${itemDef(d.rewardItem).name}`);
         }
         else if (act === "inspect-player") { openInspectPlayer(id); return; }
+        else if (act === "item-uses") { openItemUsesModal(id); return; }
         else if (act === "set-class") {
             if (state.classKey === id && state.classPicked) { view.showSkillMgr = false; return; }
             const fee = state.classPicked ? (150 + state.level * 25) : 0;
