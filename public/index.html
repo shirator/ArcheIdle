@@ -57,14 +57,17 @@
     <!-- Main Dynamic Workspace -->
     <main class="aa-body" id="main-content"></main>
 
-    <!-- Bottom Running Task Box (Just like SheoixAge!) -->
+    <!-- Bottom Running Task Box with Animated Idle Stage -->
     <section class="aa-taskbar">
-      <div class="task-top">
-        <span class="task-title" id="task-title">No task running</span>
-        <button class="btn btn-xs btn-danger hidden" id="btn-stop-task">Stop</button>
+      <canvas id="idle-scene-canvas" class="scene-canvas" width="250" height="62"></canvas>
+      <div class="task-info">
+        <div class="task-top">
+          <span class="task-title" id="task-title">No task running</span>
+          <button class="btn btn-xs btn-danger hidden" id="btn-stop-task">Stop</button>
+        </div>
+        <div class="task-track"><div class="task-fill" id="task-fill"></div></div>
+        <div class="task-sub" id="task-sub">Pick an activity from a proficiency page.</div>
       </div>
-      <div class="task-track"><div class="task-fill" id="task-fill"></div></div>
-      <div class="task-sub" id="task-sub">Pick an activity from a proficiency page.</div>
     </section>
 
     <!-- Native ArcheAge Footer HUD -->
@@ -167,6 +170,7 @@
 
   <script src="./data.js"></script>
   <script src="./cloud.js"></script>
+  <script src="./scene.js"></script>
   <script src="./game.js"></script>
 </body>
 </html>

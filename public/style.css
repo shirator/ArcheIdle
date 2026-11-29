@@ -340,17 +340,30 @@ body {
 .craft-cta { width: 100%; padding: 10px; font-size: 14px; }
 .craft-foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
-/* Running Task Box */
+/* Running Task Box + Animated Idle Stage */
 .aa-taskbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   background: #1b1815;
   border-top: 1px solid var(--border);
-  padding: 9px 16px;
+  padding: 7px 14px;
 }
+.scene-canvas {
+  width: 250px;
+  height: 62px;
+  border-radius: 5px;
+  border: 1px solid var(--border-hi);
+  background: #141210;
+  flex-shrink: 0;
+  display: block;
+}
+.task-info { flex: 1; min-width: 0; }
 .task-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
 .task-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .task-track { height: 7px; background: #12100e; border-radius: 2px; overflow: hidden; margin-bottom: 4px; }
 .task-fill { height: 100%; width: 0%; background: var(--copper); transition: width 0.2s linear; }
-.task-sub { font-size: 11.5px; color: var(--muted); }
+.task-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Native ArcheAge Footer HUD */
 .aa-footer {
@@ -781,6 +794,8 @@ body {
   .plot-grid { grid-template-columns: repeat(3, 1fr); }
   .relic-grid { grid-template-columns: repeat(2, 1fr); }
   .aa-footer { grid-template-columns: 1fr; gap: 8px; padding: 8px 10px; }
+  .aa-taskbar { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px 10px; }
+  .scene-canvas { width: 100%; height: 58px; }
   .foot-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
   .nav-ic { padding: 5px 2px; }
   .foot-right { display: flex; justify-content: space-between; align-items: center; }

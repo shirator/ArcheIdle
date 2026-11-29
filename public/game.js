@@ -626,7 +626,13 @@
         state.prof[rec.prof] = Math.min(D.MAX_PROF, (state.prof[rec.prof] || 0) + profGain);
         addCharXp(Math.round(baseProf * 1.1));
 
-        if (!silent) notify(`${rec.name}: ${msgParts.join("  •  ")} (+${profGain} ${rec.prof})`);
+        if (!silent) {
+            notify(`${rec.name}: ${msgParts.join("  •  ")} (+${profGain} ${rec.prof})`);
+            if (window.AA_SCENE) {
+                const sKind = ["mining", "logging", "fishing", "commerce"].includes(rec.prof) ? rec.prof : "craft";
+                window.AA_SCENE.triggerEvent(sKind, msgParts[0] || `+${profGain} XP`, isDouble ? "#38bdf8" : "#f5c84c");
+            }
+        }
         return true;
     }
 
@@ -667,7 +673,10 @@
             extra += ` [RELIC: ${def.relicName}!]`;
             if (!silent) Cloud.announceWorld(`${state.playerName} claimed [${def.relicName}] from ${def.name}!`, "purple");
         }
-        if (!silent) notify(`Defeated ${def.name}: +${fmtGold(g)}, +${h}H${extra}`);
+        if (!silent) {
+            notify(`Defeated ${def.name}: +${fmtGold(g)}, +${h}H${extra}`);
+            if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_kill", `+${fmtGold(g)}`, "#f5c84c");
+        }
         return g;
     }
 
@@ -806,6 +815,15 @@
             stopBtn.classList.add("hidden");
         }
         document.getElementById("task-sub").textContent = view.lastNote;
+        if (window.AA_SCENE) {
+            let sMode = "idle";
+            if (state.active && state.active.mode === "boss") sMode = "combat";
+            else if (state.active && state.active.mode === "recipe") {
+                const r = D.RECIPES.find((x) => x.id === state.active.id);
+                if (r) sMode = ["mining", "logging", "fishing", "commerce"].includes(r.prof) ? r.prof : "craft";
+            }
+            window.AA_SCENE.setState({ mode: sMode, classKey: state.classKey, armorSet: state.armorSet });
+        }
 
         // Native AA Footer HUD
         const xpNeed = Math.floor(250 * Math.pow(1.22, state.level - 1));
@@ -2392,14 +2410,22 @@
                     // Class Combat Passives!
                     if (clsB.critChance && Math.random() < clsB.critChance) {
                         dmg += dps * 1.0; // Darkrunner Precision Strike (2x!)
+                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_hit", "CRIT 2x!", "#facc15");
                     } else if (clsB.burstChance && Math.random() < clsB.burstChance) {
                         dmg += dps * 1.4; // Spellsinger Meteor Burst (2.4x!)
+                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_hit", "METEOR!", "#c084fc");
+                    } else if (window.AA_SCENE) {
+                        window.AA_SCENE.triggerEvent("combat_hit", "", "#ef4444");
                     }
                     if (clsB.regenPct) {
-                        state.combat.hp = Math.min(maxHp, state.combat.hp + Math.round(maxHp * clsB.regenPct));
+                        const rHeal = Math.round(maxHp * clsB.regenPct);
+                        state.combat.hp = Math.min(maxHp, state.combat.hp + rHeal);
+                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("heal", `+${rHeal}`, "#4ade80");
                     }
                     const dodged = clsB.evasion && Math.random() < clsB.evasion;
-                    if (!dodged) {
+                    if (dodged) {
+                        if (window.AA_SCENE) window.AA_SCENE.spawnFloat("DODGE!", "#38bdf8", 80, 22);
+                    } else {
                         state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
                         damageGearDurability(0.25, false);
                     }
@@ -2538,6 +2564,7 @@
 
     // Boot (Account-isolated storage + Discord Auto-Sync + Character Creation)
     async function boot() {
+        if (window.AA_SCENE) window.AA_SCENE.init();
         const user = await Cloud.checkSession();
         loadLocal(user);
         renderChrome();
