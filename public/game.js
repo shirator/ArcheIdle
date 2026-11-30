@@ -2265,8 +2265,13 @@
             if (getHighestTier() < 4) { notify("Craft any [Epherium] (Tier 4+) piece first to unlock Set Prefixes!"); return; }
             if (state.prefixPicked && state.setPrefix === id) { notify(`Already using [${D.SET_PREFIXES[id].name}] Set Prefix!`); return; }
             if (!state.prefixPicked) {
+                if (view.prefixSwapConfirm !== id) {
+                    view.prefixSwapConfirm = id;
+                    notify(`Click [${D.SET_PREFIXES[id].name}] AGAIN to CONFIRM your 1x FREE Set Prefix! (Reforge later: ${fmtGold(PREFIX_REFORGE_COST)})`);
+                    return;
+                }
                 state.setPrefix = id; state.prefixPicked = true; view.prefixSwapConfirm = null; saveLocal();
-                notify(`Chosen FREE Set Prefix: [${D.SET_PREFIXES[id].name}] (${D.SET_PREFIXES[id].bonus})!`);
+                notify(`Locked Set Prefix: [${D.SET_PREFIXES[id].name}] (${D.SET_PREFIXES[id].bonus})!`);
                 return;
             }
             if (view.prefixSwapConfirm !== id) {
