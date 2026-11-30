@@ -1270,7 +1270,7 @@
             const gt = D.GEM_TIERS[view.selectedGemTier];
             const gems = g.gems || [];
             const nxtSlot = Math.min(6, gems.length + 1);
-            const rate = D.GEM_RATES[nxtSlot - 1] || 0.2;
+            const rate = D.GEM_RATES[nxtSlot - 1] ?? 0.5;
             const costG = (25 + (nxtSlot - 1) * 20) * view.selectedGemTier;
             const sockets = [0, 1, 2, 3, 4, 5].map((i) => {
                 const tIdx = gems[i];
@@ -1279,10 +1279,11 @@
                 return `<div class="item-row" style="padding:5px 10px;color:${st.color}"><div class="item-row-l">${framedIc(itemDef(st.itemId).icon, itemDef(st.itemId).grade, 26)}<span>${st.name} Lunagem (+${st.gs} GS)</span></div></div>`;
             }).join("");
             body = `
-                <div class="sub-tabs">${[1, 2, 3].map((t) => `<button class="btn btn-xs ${view.selectedGemTier === t ? "btn-sel" : ""}" data-act="gem-tier" data-id="${t}">${D.GEM_TIERS[t].name} (${state.items[D.GEM_TIERS[t].itemId] || 0})</button>`).join("")}</div>
+                <div class="sub-tabs">${[1, 2, 3].map((t) => `<button class="btn btn-xs ${view.selectedGemTier === t ? "btn-sel" : ""}" data-act="gem-tier" data-id="${t}" title="${D.GEM_TIERS[t].name} Lunagem (+${D.GEM_TIERS[t].gs} GS)">${D.GEM_TIERS[t].name} (${state.items[D.GEM_TIERS[t].itemId] || 0})</button>`).join("")}</div>
                 <div class="list-col" style="max-height:220px;margin-bottom:10px">${sockets}</div>
                 <div style="text-align:center">
-                    <div class="muted" style="margin-bottom:8px">Chance: <b style="color:#fff">${(rate * 100).toFixed(1)}%</b> • Cost: <b class="gold">${fmtGold(costG)}</b></div>
+                    <div class="muted" style="margin-bottom:4px">Chance: <b style="color:#fff">${(rate * 100).toFixed(0)}%</b> • Cost: <b class="gold">${fmtGold(costG)}</b></div>
+                    <div class="red" style="font-size:11px;margin-bottom:8px">Slots 1-2: 100% Safe • Slots 3-6: 50% (Failure shatters ALL gems in this piece!)</div>
                     <button class="btn btn-copper" data-act="socket-gem">Equip ${gt.name} Lunagem</button>
                 </div>`;
         } else if (view.forgeMode === "temper") {
@@ -2208,8 +2209,8 @@
             const costG = (25 + idx * 20) * tIdx;
             if (state.gold < costG) { notify(`Need ${fmtGold(costG)}.`); return; }
             state.gold -= costG; state.items[gt.itemId] -= 1;
-            if (Math.random() < (D.GEM_RATES[idx] || 0.25)) { g.gems[idx] = tIdx; notify(`${gt.name} Socketed (+${gt.gs} GS)!`); }
-            else notify(`${gt.name} shattered (existing gems safe).`);
+            if (Math.random() < (D.GEM_RATES[idx] ?? 0.50)) { g.gems[idx] = tIdx; notify(`${gt.name} Socketed on slot ${idx + 1}/6 (+${gt.gs} GS)!`); }
+            else { const lost = g.gems.length; g.gems = []; notify(`SHATTERED!! ${gt.name} failed on slot ${idx + 1}/6 — ALL ${lost} socketed gems broke!`); }
             saveLocal();
         } else if (act === "temper") {
             const g = state.gear[view.selectedSlot], costG = 25 + g.temper * 12;

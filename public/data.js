@@ -3,7 +3,7 @@ window.AA_DATA = {
     MAX_PROF: 230000,
     MAX_TEMPER: 20,
     MAX_GEMS: 6,
-    GEM_RATES: [0.85, 0.70, 0.55, 0.42, 0.30, 0.20],
+    GEM_RATES: [1.00, 1.00, 0.50, 0.50, 0.50, 0.50],
     TEMPER_GS: 22,
 
     // Native ArcheAge Proficiency Ranks!
