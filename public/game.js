@@ -1270,7 +1270,7 @@
                     ${atCap
                         ? `<div class="cyan" style="margin:4px 0">${nxtTr ? `Tier [${tr.name}] caps at [${D.GRADES[tierMax].name}]. Craft [${nxtTr.name}] in <b>Craft & Set</b> to unlock [${D.GRADES[tierMax + 1].name}]!` : "MAX MYTHIC REACHED!"}</div>`
                         : `<div>Success: <b>${(odds.succ * 100).toFixed(1)}%</b> &nbsp;|&nbsp; Great (+2): <b>${(odds.great * 100).toFixed(1)}%</b></div>
-                           <div class="${odds.canBrk ? "red" : "muted"}" style="font-size:12px">${odds.canBrk ? "WARNING: Failing at Celestial+ crystallizes to [Arcane]!" : odds.canDown ? "Downgrades by 1 on fail." : "Safe Zone."}</div>`}
+                           <div class="${odds.canBrk ? "red" : "muted"}" style="font-size:12px">${odds.canBrk ? "WARNING: Failing at Celestial+ downgrades to [Arcane]!" : odds.canDown ? "Downgrades by 1 on fail." : "Safe Zone."}</div>`}
                 </div>
                 <div class="sub-tabs" style="justify-content:center">
                     <button class="btn btn-xs ${view.selectedCharm === "none" ? "btn-sel" : ""}" data-act="charm" data-id="none">No Charm</button>
@@ -2478,7 +2478,7 @@
         const prevGrade = g.grade;
         if (roll < odds.great && g.grade + 2 <= tierMax) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
         else if (roll < odds.succ) { g.grade = Math.min(tierMax, g.grade + 1); if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
-        else if (odds.canBrk) { g.grade = 3; if (!silent) notify("CRYSTALLIZED back to [Arcane]!"); }
+        else if (odds.canBrk) { g.grade = 3; if (!silent) notify("MAJOR DOWNGRADE! Dropped back to [Arcane]!"); }
         else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) notify(`Downgraded to [${D.GRADES[g.grade].name}].`); }
         else if (!silent) notify(`Regrade failed (stayed [${gr.name}]).`);
         if (g.grade >= 10 && prevGrade < 10) {

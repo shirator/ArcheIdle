@@ -184,7 +184,7 @@ window.AA_DATA = {
         scroll:        { name: "Regrade Scroll",                 icon: "icons/scroll.png",       grade: 2, cat: "forge",  sell: 18,   desc: "Upgrades Gear Grade in Forge." },
         yellow_charm:  { name: "Yellow Regrade Charm",           icon: "icons/yellow_charm.png", grade: 3, cat: "forge",  sell: 35,   desc: "1.5x Regrade success chance." },
         red_charm:     { name: "Red Regrade Charm",              icon: "icons/red_charm.png",    grade: 4, cat: "forge",  sell: 95,   desc: "2.0x Regrade success chance." },
-        anchor:        { name: "Anchor Emblem",                  icon: "icons/anchor.png",       grade: 5, cat: "forge",  sell: 150,  desc: "Prevents Crystallization at Celestial+." },
+        anchor:        { name: "Anchor Emblem",                  icon: "icons/anchor.png",       grade: 5, cat: "forge",  sell: 150,  desc: "Prevents grade downgrade at Celestial+." },
         temper:        { name: "Solar/Lunar Temper",             icon: "icons/temper.png",       grade: 3, cat: "forge",  sell: 25,   desc: "Tempers gear (+0 to +20, +22 GS each)." },
         lunagem:       { name: "T1 Clear Lunagem",               icon: "icons/lunagem.png",      grade: 1, cat: "forge",  sell: 30,   desc: "Socket in Forge for +45 GS." },
         lunagem_t2:    { name: "T2 Vivid Lunagem",               icon: "icons/lunagem_t2.png",   grade: 2, cat: "forge",  sell: 90,   desc: "Socket in Forge for +80 GS." },
