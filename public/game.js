@@ -203,7 +203,7 @@
         }
         return `${tr.name} ${sl.label}`;
     };
-    const getLaborRegen = () => (2.0 + (state.upgrades.patron || 0) * 0.75) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
+    const getLaborRegen = () => (0.75 + (state.upgrades.patron || 0) * 0.12) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
     const getSetBonus = () => D.ARMOR_SETS[state.armorSet] || D.ARMOR_SETS.leather;
     const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
@@ -703,7 +703,7 @@
         if (state.active && state.active.mode === "recipe") {
             const rec = D.RECIPES.find((r) => r.id === state.active.id);
             if (rec) {
-                const maxRuns = Math.min(state.active.remaining || 9999, Math.floor(elapsed / getRecipeSec(rec)), 800);
+                const maxRuns = Math.min(state.active.remaining || 9999, Math.floor(elapsed / getRecipeSec(rec)), 3000);
                 for (let i = 0; i < maxRuns; i++) {
                     if (!completeRecipe(rec, true)) break;
                     runs++;
@@ -718,7 +718,7 @@
             if (b) {
                 const { maxHp, dps, dr } = getCombatStats();
                 const killSec = Math.max(2, b.hp / Math.max(1, dps));
-                const maxRuns = Math.min(500, Math.floor(elapsed / killSec));
+                const maxRuns = Math.min(1500, Math.floor(elapsed / killSec));
                 const dmgPerKill = Math.max(1, Math.floor((killSec / 2) * b.atk * (1 - dr)));
                 for (let i = 0; i < maxRuns; i++) {
                     state.combat.hp -= dmgPerKill;
