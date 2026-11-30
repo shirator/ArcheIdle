@@ -194,12 +194,13 @@
     const getEventDef = () => (state.event && state.event.id && state.event.remaining > 0 ? D.EVENTS.find((e) => e.id === state.event.id) : null);
     const isEvent = (id) => { const e = getEventDef(); return e && e.id === id; };
     const getMaxLabor = () => 5000 + (state.upgrades.patron || 0) * 500;
+    const PREFIX_REFORGE_COST = 15000;
     const NEUTRAL_PREFIX = { name: "", bonus: "Unlocks at Epherium (T4+)", bossMul: 1, critAdd: 0, timeMul: 1, hpMul: 1, drAdd: 0, healMul: 1, honorMul: 1, dropMul: 1, profMul: 1, goldMul: 1, lpMul: 1 };
-    const getPrefixBonus = () => (getHighestTier() >= 4 && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix || "flame"]) ? D.SET_PREFIXES[state.setPrefix || "flame"] : NEUTRAL_PREFIX;
+    const getPrefixBonus = () => (getHighestTier() >= 4 && state.prefixPicked && state.setPrefix && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix]) ? D.SET_PREFIXES[state.setPrefix] : NEUTRAL_PREFIX;
     const gearDisplayName = (sl, tier) => {
         const tr = D.GEAR_TIERS[tier] || D.GEAR_TIERS[1];
-        if ((tier || 1) >= 4 && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix || "flame"]) {
-            return `${tr.name} ${D.SET_PREFIXES[state.setPrefix || "flame"].name} ${sl.label}`;
+        if ((tier || 1) >= 4 && state.prefixPicked && state.setPrefix && D.SET_PREFIXES && D.SET_PREFIXES[state.setPrefix]) {
+            return `${tr.name} ${D.SET_PREFIXES[state.setPrefix].name} ${sl.label}`;
         }
         return `${tr.name} ${sl.label}`;
     };
@@ -2256,11 +2257,31 @@
                 const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot);
                 Cloud.announceWorld(`${state.playerName} crafted an [Erenor] ${sDef ? sDef.label : "Gear"}!`, "gold");
             }
-        } else if (act === "set-armor") { state.armorSet = id; saveLocal(); }
+        } else if (act === "set-armor") {
+            if (state.characterCreated) { notify("Armor Set is permanent for this character (chosen at Character Creation)!"); return; }
+            state.armorSet = id; saveLocal();
+        }
         else if (act === "set-prefix") {
             if (getHighestTier() < 4) { notify("Craft any [Epherium] (Tier 4+) piece first to unlock Set Prefixes!"); return; }
-            state.setPrefix = id; saveLocal();
-            notify(`Equipped [${D.SET_PREFIXES[id].name}] Set Prefix (${D.SET_PREFIXES[id].bonus})!`);
+            if (state.prefixPicked && state.setPrefix === id) { notify(`Already using [${D.SET_PREFIXES[id].name}] Set Prefix!`); return; }
+            if (!state.prefixPicked) {
+                state.setPrefix = id; state.prefixPicked = true; view.prefixSwapConfirm = null; saveLocal();
+                notify(`Chosen FREE Set Prefix: [${D.SET_PREFIXES[id].name}] (${D.SET_PREFIXES[id].bonus})!`);
+                return;
+            }
+            if (view.prefixSwapConfirm !== id) {
+                view.prefixSwapConfirm = id;
+                notify(`Click [${D.SET_PREFIXES[id].name}] AGAIN to Reforge Set Prefix for ${fmtGold(PREFIX_REFORGE_COST)}!`);
+                return;
+            }
+            if (state.gold < PREFIX_REFORGE_COST) {
+                view.prefixSwapConfirm = null;
+                notify(`Need ${fmtGold(PREFIX_REFORGE_COST)} to Reforge Set Prefix!`);
+                return;
+            }
+            state.gold -= PREFIX_REFORGE_COST;
+            state.setPrefix = id; view.prefixSwapConfirm = null; saveLocal();
+            notify(`Reforged Set Prefix to [${D.SET_PREFIXES[id].name}] (-${fmtGold(PREFIX_REFORGE_COST)})!`);
         } else if (act === "open-encyclopedia") {
             const modal = document.getElementById("inspect-modal");
             const body = document.getElementById("inspect-modal-body");
