@@ -301,6 +301,7 @@ window.AA_DATA = {
         { id: "kraken",    icon: "icons/boss.png",   name: "Kraken",              reqGS: 9500,  hp: 58000,  atk: 410, goldMin: 32,  goldMax: 48,   honor: 55,  gilda: 2, dropScroll: 0.0190, dropTemper: 0.0210, relicName: "Kraken's Scepter",  relicBonus: "+25% Combat DPS",    relicChance: 0.0010 },
         { id: "reddragon", icon: "icons/boss.png",   name: "Red Dragon",          reqGS: 13500, hp: 105000, atk: 640, goldMin: 55,  goldMax: 85,   honor: 90,  gilda: 3, dropScroll: 0.0250, dropTemper: 0.0280, relicName: "Red Dragon Glider", relicBonus: "+30% Commerce",      relicChance: 0.0008 },
         { id: "leviathan", icon: "icons/boss.png",   name: "Leviathan",           reqGS: 18500, hp: 185000, atk: 980, goldMin: 95,  goldMax: 145,  honor: 145, gilda: 5, dropScroll: 0.0350, dropTemper: 0.0380, relicName: "Enoan Galleon",     relicBonus: "+40% Fishing Gold",  relicChance: 0.0006 },
+        { id: "kyrios",    icon: "icons/boss.png",   name: "FINAL BOSS: Kyrios, God of Destruction", reqGS: 0, reqMaxGear: true, hp: 650000, atk: 2400, goldMin: 450, goldMax: 750, honor: 600, gilda: 20, dropScroll: 0.10, dropTemper: 0.10, relicName: "Crown of Kyrios", relicBonus: "+50% DPS, Gold & Honor", relicChance: 1.00 },
     ],
 
     EVENTS: [

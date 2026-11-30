@@ -505,11 +505,27 @@
     const getHighestGrade = () => Math.max(...D.GEAR_SLOTS.map((s) => (state.gear[s.key] && state.gear[s.key].grade) || 0));
     const getHighestTier = () => Math.max(...D.GEAR_SLOTS.map((s) => (state.gear[s.key] && state.gear[s.key].tier) || 1));
 
+    function getMaxGearStatus() {
+        let erenor = 0, mythic = 0, tempers = 0, t3Gems = 0, t3Frost = 0;
+        for (const s of D.GEAR_SLOTS) {
+            const g = state.gear[s.key];
+            if (!g) continue;
+            if ((g.tier || 1) >= 7) erenor++;
+            if ((g.grade || 0) >= 10) mythic++;
+            if ((g.temper || 0) >= D.MAX_TEMPER) tempers++;
+            if ((g.frost || 0) >= 3) t3Frost++;
+            if (Array.isArray(g.gems)) t3Gems += g.gems.filter((v) => v >= 3).length;
+        }
+        const ok = erenor >= 10 && mythic >= 10 && tempers >= 10 && t3Gems >= 60 && t3Frost >= 10;
+        const prog = `Erenor ${erenor}/10 • Mythic ${mythic}/10 • +20 ${tempers}/10 • T3 Gems ${t3Gems}/60 • T3 Frost ${t3Frost}/10`;
+        return { ok, prog };
+    }
+
     function getCombatStats() {
         const gs = getTotalGS();
         const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
         const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul * (preB.hpMul || 1));
-        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * (hasRelic("kraken") ? 1.25 : 1));
+        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * (hasRelic("kraken") ? 1.25 : 1) * (hasRelic("kyrios") ? 1.50 : 1));
         const dr = Math.min(0.65, gs / 38000 + setB.drAdd + (preB.drAdd || 0));
         return { maxHp, dps, dr };
     }
@@ -1363,19 +1379,25 @@
         const fDef = D.FOODS.find((f) => f.id === state.equippedFood) || D.FOODS[0];
         const fQty = state.items[fDef.id] || 0;
 
+        const maxGear = getMaxGearStatus();
         const rows = D.BOSSES.map((b) => {
-            const unlocked = gs >= b.reqGS;
+            const unlocked = b.reqMaxGear ? maxGear.ok : (gs >= b.reqGS);
             const running = activeBoss && activeBoss.id === b.id;
-            return `<div class="item-row ${running ? "active" : ""}">
+            const metaLine = b.reqMaxGear
+                ? (unlocked
+                    ? `<div class="gold" style="font-weight:700">CHAMBER OPEN! • HP ${fmtNum(b.hp)} • ATK ${b.atk} • ${b.goldMin}-${b.goldMax}g • +${b.honor}H</div>`
+                    : `<div class="red" style="font-size:11.5px">SEALED — Req 100% MAX GEAR: ${maxGear.prog}</div>`)
+                : `<div class="muted">Req ${b.reqGS} GS • HP ${fmtNum(b.hp)} • ATK ${b.atk} • ${b.goldMin}-${b.goldMax}g • +${b.honor}H</div>`;
+            return `<div class="item-row ${running ? "active" : ""}" style="${b.reqMaxGear ? "border-color:var(--gold)" : ""}">
                 <div class="item-row-l">
-                    <img class="tree-ic" style="width:36px;height:36px;border-color:var(--red)" src="${b.icon}" alt="" />
+                    <img class="tree-ic" style="width:36px;height:36px;border-color:${b.reqMaxGear ? "var(--gold)" : "var(--red)"}" src="${b.icon}" alt="" />
                     <div>
-                        <div style="font-weight:700">${b.name} ${b.relicName && hasRelic(b.id) ? '<span class="gold">[RELIC]</span>' : ""}</div>
-                        <div class="muted">Req ${b.reqGS} GS • HP ${fmtNum(b.hp)} • ATK ${b.atk} • ${b.goldMin}-${b.goldMax}g • +${b.honor}H</div>
+                        <div style="font-weight:700;${b.reqMaxGear ? "color:var(--gold)" : ""}">${b.name} ${b.relicName && hasRelic(b.id) ? '<span class="gold">[CONQUERED]</span>' : ""}</div>
+                        ${metaLine}
                         ${b.relicName ? `<div class="purple" style="font-size:11.5px">Relic: ${b.relicName} (${b.relicBonus})</div>` : ""}
                     </div>
                 </div>
-                <button class="btn btn-xs ${running ? "btn-danger" : unlocked ? "btn-copper" : ""}" data-act="toggle-boss" data-id="${b.id}" ${unlocked ? "" : "disabled"}>${running ? "Retreat" : unlocked ? "Fight" : "Locked"}</button>
+                <button class="btn btn-xs ${running ? "btn-danger" : unlocked ? (b.reqMaxGear ? "btn-purple" : "btn-copper") : ""}" data-act="toggle-boss" data-id="${b.id}" ${unlocked ? "" : "disabled"}>${running ? "Retreat" : unlocked ? (b.reqMaxGear ? "Enter Room" : "Fight") : (b.reqMaxGear ? "Sealed" : "Locked")}</button>
             </div>`;
         }).join("");
 
@@ -2347,9 +2369,16 @@
         }
         else if (act === "toggle-boss") {
             const b = D.BOSSES.find((x) => x.id === id);
-            if (!b || getTotalGS() < b.reqGS) return;
+            if (!b) return;
+            if (b.reqMaxGear) {
+                const mg = getMaxGearStatus();
+                if (!mg.ok) { notify(`FINAL BOSS SEALED! Max ALL 10 slots first: ${mg.prog}`); return; }
+            } else if (getTotalGS() < b.reqGS) return;
             if (state.active && state.active.mode === "boss" && state.active.id === id) { state.active = null; state.combat.enemyHp = 0; }
-            else { state.active = { mode: "boss", id }; state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; state.combat.atkTimer = 0; }
+            else {
+                state.active = { mode: "boss", id }; state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; state.combat.atkTimer = 0;
+                if (b.reqMaxGear) notify("You entered the Final Chamber! Facing Kyrios, God of Destruction!!");
+            }
         } else if (act === "cycle-food") {
             const idx = D.FOODS.findIndex((f) => f.id === state.equippedFood);
             state.equippedFood = D.FOODS[(idx + 1) % D.FOODS.length].id; saveLocal();
