@@ -682,10 +682,10 @@
 
     function awardBossKill(def, silent) {
         const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
-        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1);
+        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1) * (hasRelic("kyrios") ? 1.5 : 1);
         const dropMul = clsB.dropMul * (preB.dropMul || 1) * (isEvent("crimson_rift") ? 1.5 : 1);
         const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
-        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * (isEvent("crimson_rift") ? 2 : 1));
+        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * (isEvent("crimson_rift") ? 2 : 1) * (hasRelic("kyrios") ? 1.5 : 1));
         const gildaGain = (def.gilda || 0) * (isEvent("abyssal_attack") ? 2 : 1);
         state.gold += g; state.honor += h; state.gilda += gildaGain;
         state.stats.bosses = (state.stats.bosses || 0) + 1;
@@ -943,7 +943,7 @@
                 <div style="display:flex;justify-content:space-between;font-weight:700"><span>Overall</span><span class="green">${compPct}%</span></div>
                 <div class="prof-bar" style="margin:5px 0 8px"><div class="prof-bar-fill" style="width:${compPct}%;background:var(--gold)"></div></div>
                 <div class="stat-line"><span class="muted">Items Owned</span><span>${ownedItems}/${totalItems}</span></div>
-                <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${countRelics()}/6</span></div>
+                <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${countRelics()}/7</span></div>
                 <div class="stat-line"><span class="muted">Boss Kills</span><span class="green">${state.stats.bosses || 0}</span></div>
                 <div class="stat-line"><span class="muted">Land Ready</span><span class="gold">${(state.land.plots || []).filter((pl) => { if (!pl) return false; const c = D.LAND_CROPS.find((x) => x.id === pl.cropId); return c && (Date.now() - pl.plantedAt) / 1000 >= c.sec; }).length} / ${(state.land.plots || []).length}</span></div>`;
         }
@@ -1225,7 +1225,7 @@
                 </div>
             </div>
             <div class="box" style="margin-top:12px;border-color:var(--purple)">
-                <div class="purple" style="font-weight:700;font-size:13px">World Boss Relics (${countRelics()}/6) — Permanent Account Bonuses</div>
+                <div class="purple" style="font-weight:700;font-size:13px">World Boss Relics (${countRelics()}/7) — Permanent Account Bonuses</div>
                 <div class="relic-grid">${relics}</div>
             </div>`;
     }
@@ -1326,18 +1326,20 @@
                     <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
                 </div>`).join("");
             const preUnlocked = getHighestTier() >= 4;
-            const prefCards = Object.entries(D.SET_PREFIXES).map(([k, v]) => `
-                <div class="cls-card ${preUnlocked && (state.setPrefix || "flame") === k ? "active" : ""}" style="${preUnlocked ? "" : "opacity:0.45"}" data-act="set-prefix" data-id="${k}">
-                    <div style="font-weight:700;font-size:12px;color:${preUnlocked && (state.setPrefix || "flame") === k ? "var(--gold)" : "var(--text)"}">${v.name}</div>
+            const prefCards = Object.entries(D.SET_PREFIXES).map(([k, v]) => {
+                const isAct = preUnlocked && state.prefixPicked && state.setPrefix === k;
+                return `<div class="cls-card ${isAct ? "active" : ""}" style="${preUnlocked ? "" : "opacity:0.45"}" data-act="set-prefix" data-id="${k}">
+                    <div style="font-weight:700;font-size:12px;color:${isAct ? "var(--gold)" : "var(--text)"}">${v.name}</div>
                     <div class="cyan" style="font-size:10.5px;margin-top:2px">${v.bonus}</div>
-                </div>`).join("");
+                </div>`;
+            }).join("");
             body = `
                 <div class="box" style="margin-bottom:8px">
-                    <div style="font-weight:700;margin-bottom:4px;color:var(--copper)">Armor Set Type (Plate / Leather / Cloth)</div>
+                    <div style="font-weight:700;margin-bottom:4px;color:var(--copper)">Armor Set Type (Locked at Character Creation)</div>
                     <div class="cls-grid" style="grid-template-columns:repeat(3,1fr)">${setCards}</div>
                 </div>
                 <div class="box" style="margin-bottom:8px">
-                    <div style="font-weight:700;margin-bottom:4px;color:var(--purple)">Crafted Set Prefix ${preUnlocked ? "(Active on Epherium+ T4–T7!)" : "(Unlocks at Epherium Tier 4+)"}</div>
+                    <div style="font-weight:700;margin-bottom:4px;color:var(--purple)">Crafted Set Prefix ${preUnlocked ? (state.prefixPicked ? "(Reforge Cost: 15,000g)" : "(1x FREE Choice! Click twice to confirm)") : "(Unlocks at Epherium Tier 4+)"}</div>
                     <div class="cls-grid" style="grid-template-columns:repeat(3,1fr)">${prefCards}</div>
                 </div>
                 <div class="box" style="margin-bottom:8px">
@@ -1407,7 +1409,7 @@
                 <div>
                     <div class="green" style="font-weight:700">Your HP: ${Math.floor(state.combat.hp)} / ${maxHp}</div>
                     <div class="hp-bar"><div class="hp-green" style="width:${(state.combat.hp / maxHp) * 100}%"></div></div>
-                    <div class="gold" style="font-size:11.5px">DPS: ${dps} • DR: ${Math.floor(dr * 100)}% • Relics: ${countRelics()}/6</div>
+                    <div class="gold" style="font-size:11.5px">DPS: ${dps} • DR: ${Math.floor(dr * 100)}% • Relics: ${countRelics()}/7</div>
                 </div>
                 <div>
                     <div class="red" style="font-weight:700">${activeBoss ? `${activeBoss.name}: ${Math.max(0, Math.floor(state.combat.enemyHp))} / ${activeBoss.hp}` : "Idle (Regenerating HP)"}</div>
@@ -1530,7 +1532,7 @@
                     </td>
                     <td class="gold" style="font-weight:700">${fmtNum(p.gs)} GS</td>
                     <td class="purple">P${p.prestige || 0}</td>
-                    <td class="cyan">${p.relics || 0}/6</td>
+                    <td class="cyan">${p.relics || 0}/7</td>
                     <td style="font-size:11.5px">${escHtml(p.highestGrade || "Grand")}</td>
                 </tr>`;
             }).join("")
@@ -1932,7 +1934,7 @@
                     <div class="pd-lv">${p.level}</div>
                     <div class="pd-emblem">${framedIc(gearIcon("weapon", (p.gear && p.gear.weapon && p.gear.weapon.tier) || 1), (p.gear && p.gear.weapon && p.gear.weapon.grade) || 1, 60)}</div>
                     <div class="gold" style="font-weight:700">${fmtNum(p.gs)} GS</div>
-                    <div class="purple" style="font-size:11.5px">Relics: ${relicsCnt}/6 • Bosses: ${fmtNum(p.bossesKilled || 0)}</div>
+                    <div class="purple" style="font-size:11.5px">Relics: ${relicsCnt}/7 • Bosses: ${fmtNum(p.bossesKilled || 0)}</div>
                     <div class="muted" style="font-size:11px">Land: ${(D.LAND_TIERS[p.landTier] && D.LAND_TIERS[p.landTier].name) || "8x8"}</div>
                     <div style="margin-top:6px;width:100%;text-align:left;font-size:11px">
                         ${topProfs.map((tp) => `<div class="stat-line"><span class="muted">${tp.name}</span><span class="cyan">${fmtNum(tp.val)}</span></div>`).join("")}
