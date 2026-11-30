@@ -40,7 +40,7 @@ window.AA_DATA = {
         { name: "Epherium",    gsMul: 1.18, maxGrade: 7,  craftGold: 1300,  craftMat: "fine_lumber",matQty: 18 },
         { name: "Delphinad",   gsMul: 1.40, maxGrade: 8,  craftGold: 4000,  craftMat: "ayanad_core",matQty: 4  },
         { name: "Ayanad",      gsMul: 1.70, maxGrade: 9,  craftGold: 12000, craftMat: "ayanad_core",matQty: 12 },
-        { name: "Erenor",      gsMul: 2.10, maxGrade: 10, craftGold: 35000, craftMat: "thunder",    matQty: 6  },
+        { name: "Erenor",      gsMul: 2.10, maxGrade: 10, craftGold: 35000, craftMat: "thunder",    matQty: 4  },
     ],
 
     LUNAFROSTS: [
@@ -225,12 +225,12 @@ window.AA_DATA = {
         { id: "farm_royal",   prof: "farming", group: "Rare",       name: "Royal Seedbed",      outId: "royal_seed",    outQty: 1, reqProf: 55000, labor: 45, sec: 7.2, xp: 280, station: "24x24 Gazebo" },
 
         // ---- FISHING (Codependent on Handicrafts Rods!) ----
-        { id: "fish_carp",     prof: "fishing", group: "Freshwater", name: "Carp Pond",             outId: "raw_carp",     outQty: 1, reqProf: 0,      reqTool: "rod_basic",    labor: 16, sec: 5.0, xp: 55,  goldMin: 0,  goldMax: 0,  station: "Requires: Basic Fishing Rod" },
-        { id: "fish_sturgeon", prof: "fishing", group: "Saltwater",  name: "Sturgeon Shoal",        outId: "raw_sturgeon", outQty: 1, reqProf: 8000,   reqTool: "rod_novice",   labor: 38, sec: 6.4, xp: 120, goldMin: 2,  goldMax: 4,  station: "Requires: Novice's Rod" },
-        { id: "fish_sailfish", prof: "fishing", group: "Saltwater",  name: "Sailfish Swarm",        outId: "raw_sailfish", outQty: 1, reqProf: 20000,  reqTool: "rod_veteran",  labor: 52, sec: 7.0, xp: 180, goldMin: 4,  goldMax: 7,  station: "Requires: Veteran's Rod" },
-        { id: "fish_marlin",   prof: "fishing", group: "Deep Sea",   name: "Blue Marlin Deep",      outId: "raw_marlin",   outQty: 1, reqProf: 45000,  reqTool: "rod_expert",   labor: 68, sec: 7.8, xp: 260, goldMin: 8,  goldMax: 13, station: "Requires: Expert's Rod" },
-        { id: "fish_sunfish",  prof: "fishing", group: "Deep Sea",   name: "Gargantuan Sunfish",    outId: "raw_sunfish",  outQty: 1, reqProf: 80000,  reqTool: "rod_master",   labor: 85, sec: 8.8, xp: 360, goldMin: 18, goldMax: 30, station: "Requires: Master's Rod" },
-        { id: "fish_abyssal",  prof: "fishing", group: "Deep Sea",   name: "Abyssal Sunfish Swarm", outId: "raw_sunfish",  outQty: 2, reqProf: 130000, reqTool: "rod_ultimate", labor: 95, sec: 9.2, xp: 480, goldMin: 36, goldMax: 58, station: "Requires: Ultimate Rod" },
+        { id: "fish_carp",     prof: "fishing", group: "Freshwater", name: "Carp Pond",             outId: "raw_carp",     outQty: 1, reqProf: 0,      reqTool: "rod_basic",    labor: 16, sec: 4.0, xp: 60,  goldMin: 0,  goldMax: 0,  station: "Requires: Basic Fishing Rod" },
+        { id: "fish_sturgeon", prof: "fishing", group: "Saltwater",  name: "Sturgeon Shoal",        outId: "raw_sturgeon", outQty: 1, reqProf: 8000,   reqTool: "rod_novice",   labor: 36, sec: 5.2, xp: 130, goldMin: 4,  goldMax: 7,  station: "Requires: Novice's Rod" },
+        { id: "fish_sailfish", prof: "fishing", group: "Saltwater",  name: "Sailfish Swarm",        outId: "raw_sailfish", outQty: 1, reqProf: 20000,  reqTool: "rod_veteran",  labor: 50, sec: 5.8, xp: 195, goldMin: 8,  goldMax: 14, station: "Requires: Veteran's Rod" },
+        { id: "fish_marlin",   prof: "fishing", group: "Deep Sea",   name: "Blue Marlin Deep",      outId: "raw_marlin",   outQty: 1, reqProf: 45000,  reqTool: "rod_expert",   labor: 65, sec: 6.4, xp: 280, goldMin: 16, goldMax: 25, station: "Requires: Expert's Rod" },
+        { id: "fish_sunfish",  prof: "fishing", group: "Deep Sea",   name: "Gargantuan Sunfish",    outId: "raw_sunfish",  outQty: 1, reqProf: 80000,  reqTool: "rod_master",   labor: 82, sec: 7.4, xp: 390, goldMin: 36, goldMax: 58, station: "Requires: Master's Rod" },
+        { id: "fish_abyssal",  prof: "fishing", group: "Deep Sea",   name: "Abyssal Sunfish Swarm", outId: "raw_sunfish",  outQty: 2, reqProf: 130000, reqTool: "rod_ultimate", labor: 92, sec: 7.8, xp: 520, goldMin: 72, goldMax: 112,station: "Requires: Ultimate Rod" },
 
         // ---- METALWORK ----
         { id: "mw_iron",    prof: "metalwork", group: "Ingots",     name: "Iron Ingot",        outId: "iron_ingot",    outQty: 1, reqProf: 0,     labor: 8,  sec: 3.0, xp: 50,  station: "Smelter", mats: [{ id: "iron_ore", qty: 3 }] },
@@ -281,27 +281,27 @@ window.AA_DATA = {
         { id: "ck_sunfish",  prof: "cooking", group: "Combat Food", name: "Sunfish Banquet (+1600 HP)", outId: "food_sunfish",  outQty: 2, reqProf: 80000, labor: 24, sec: 5.5, xp: 320, station: "Cooking Pot", mats: [{ id: "raw_sunfish", qty: 1 }, { id: "royal_seed", qty: 1 }] },
 
         // ---- COMMERCE (Authentic ArcheAge Land -> Trade Packs!) ----
-        { id: "tr_solis",  prof: "commerce", group: "Inland",   name: "Solis Dried Flower Pack",    outId: null, reqProf: 0,     labor: 50,  sec: 9.5,  xp: 95,  goldMin: 18,  goldMax: 25,  gilda: 0, station: "Specialty Workbench", mats: [{ id: "dried_flowers", qty: 10 }, { id: "lumber", qty: 1 }] },
-        { id: "tr_rook",   prof: "commerce", group: "Inland",   name: "Mahadevi Saffron Pack",      outId: null, reqProf: 15000, labor: 75,  sec: 12.0, xp: 165, goldMin: 35,  goldMax: 48,  gilda: 1, station: "Specialty Workbench", mats: [{ id: "saffron", qty: 10 }, { id: "fabric", qty: 2 }] },
-        { id: "tr_sea",    prof: "commerce", group: "Overseas", name: "Two Crowns Overseas Pack",   outId: null, reqProf: 40000, labor: 100, sec: 14.5, xp: 250, goldMin: 55,  goldMax: 75,  gilda: 2, station: "Merchant Schooner",   mats: [{ id: "dried_flowers", qty: 10 }, { id: "fine_lumber", qty: 1 }, { id: "polished_oil", qty: 1 }] },
-        { id: "tr_freed",  prof: "commerce", group: "Overseas", name: "Aged Cheese Larder Run",     outId: null, reqProf: 70000, labor: 125, sec: 17.0, xp: 360, goldMin: 115, goldMax: 155, gilda: 5, station: "Merchant Schooner",   mats: [{ id: "aged_cheese", qty: 1 }, { id: "silk_cord", qty: 1 }] },
+        { id: "tr_solis",  prof: "commerce", group: "Inland",   name: "Solis Dried Flower Pack",    outId: null, reqProf: 0,     labor: 48,  sec: 8.0,  xp: 105, goldMin: 30,  goldMax: 42,  gilda: 0, station: "Specialty Workbench", mats: [{ id: "dried_flowers", qty: 10 }, { id: "lumber", qty: 1 }] },
+        { id: "tr_rook",   prof: "commerce", group: "Inland",   name: "Mahadevi Saffron Pack",      outId: null, reqProf: 15000, labor: 72,  sec: 10.0, xp: 180, goldMin: 60,  goldMax: 82,  gilda: 1, station: "Specialty Workbench", mats: [{ id: "saffron", qty: 10 }, { id: "fabric", qty: 2 }] },
+        { id: "tr_sea",    prof: "commerce", group: "Overseas", name: "Two Crowns Overseas Pack",   outId: null, reqProf: 40000, labor: 95,  sec: 12.0, xp: 270, goldMin: 95,  goldMax: 130, gilda: 3, station: "Merchant Schooner",   mats: [{ id: "dried_flowers", qty: 10 }, { id: "fine_lumber", qty: 1 }, { id: "polished_oil", qty: 1 }] },
+        { id: "tr_freed",  prof: "commerce", group: "Overseas", name: "Aged Cheese Larder Run",     outId: null, reqProf: 70000, labor: 120, sec: 14.0, xp: 390, goldMin: 200, goldMax: 270, gilda: 8, station: "Merchant Schooner",   mats: [{ id: "aged_cheese", qty: 1 }, { id: "silk_cord", qty: 1 }] },
 
         // ---- LARCENY ----
-        { id: "lr_jester", prof: "larceny", group: "Coinpurses", name: "Jester's Coinpurse",    outId: null, reqProf: 0,     labor: 20, sec: 4.2, xp: 55,  goldMin: 2,  goldMax: 3.5, station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.12, scrollChance: 0.005, gemChance: 0.004 },
-        { id: "lr_prince", prof: "larceny", group: "Crates",     name: "Prince's Crate",        outId: null, reqProf: 22000, labor: 48, sec: 6.0, xp: 130, goldMin: 7,  goldMax: 11,  station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.22, scrollChance: 0.012, gemChance: 0.009 },
-        { id: "lr_queen",  prof: "larceny", group: "Crates",     name: "Queen's Crate (Aegis)", outId: null, reqProf: 65000, labor: 75, sec: 7.6, xp: 230, goldMin: 16, goldMax: 24,  station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.35, scrollChance: 0.022, gemChance: 0.016 },
+        { id: "lr_jester", prof: "larceny", group: "Coinpurses", name: "Jester's Coinpurse",    outId: null, reqProf: 0,     labor: 20, sec: 3.5, xp: 60,  goldMin: 4,  goldMax: 7,  station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.16, scrollChance: 0.015, gemChance: 0.012 },
+        { id: "lr_prince", prof: "larceny", group: "Crates",     name: "Prince's Crate",        outId: null, reqProf: 22000, labor: 45, sec: 5.0, xp: 145, goldMin: 13, goldMax: 20, station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.28, scrollChance: 0.030, gemChance: 0.025 },
+        { id: "lr_queen",  prof: "larceny", group: "Crates",     name: "Queen's Crate (Aegis)", outId: null, reqProf: 65000, labor: 72, sec: 6.4, xp: 250, goldMin: 28, goldMax: 42, station: "Open Bag", rareMat: "sunlight_dust", rareChance: 0.42, scrollChance: 0.055, gemChance: 0.045 },
     ],
 
     BOSSES: [
-        { id: "outlaws",   icon: "icons/weapon.png", name: "Outlaw Camp (Mob)",   reqGS: 0,     hp: 950,    atk: 22,  goldMin: 0.8, goldMax: 1.6,  honor: 2,   gilda: 0, dropScroll: 0.0025, dropTemper: 0.0025 },
-        { id: "serpentis", icon: "icons/boss.png",   name: "Serpentis (Dungeon)", reqGS: 1200,  hp: 3000,   atk: 50,  goldMin: 2.0, goldMax: 3.8,  honor: 5,   gilda: 0, dropScroll: 0.0045, dropTemper: 0.0050 },
-        { id: "hanure",    icon: "icons/boss.png",   name: "Hanure the Hunter",   reqGS: 2200,  hp: 6800,   atk: 88,  goldMin: 4.5, goldMax: 7.5,  honor: 10,  gilda: 1, dropScroll: 0.0070, dropTemper: 0.0075, relicName: "Hanure's Fang",     relicBonus: "+15% Prof XP",       relicChance: 0.0020 },
-        { id: "morpheus",  icon: "icons/boss.png",   name: "Captain Morpheus",    reqGS: 4000,  hp: 15000,  atk: 160, goldMin: 9.0, goldMax: 15.0, honor: 18,  gilda: 1, dropScroll: 0.0100, dropTemper: 0.0110, relicName: "Searing Oath",      relicBonus: "1.10x Regrade Rate", relicChance: 0.0016 },
-        { id: "nazar",     icon: "icons/boss.png",   name: "Nazar (Abyssal)",     reqGS: 6500,  hp: 30000,  atk: 260, goldMin: 18,  goldMax: 28,   honor: 32,  gilda: 1, dropScroll: 0.0140, dropTemper: 0.0150, relicName: "Nazar's Crown",     relicBonus: "+20% Labor Regen",   relicChance: 0.0012 },
-        { id: "kraken",    icon: "icons/boss.png",   name: "Kraken",              reqGS: 9500,  hp: 58000,  atk: 410, goldMin: 32,  goldMax: 48,   honor: 55,  gilda: 2, dropScroll: 0.0190, dropTemper: 0.0210, relicName: "Kraken's Scepter",  relicBonus: "+25% Combat DPS",    relicChance: 0.0010 },
-        { id: "reddragon", icon: "icons/boss.png",   name: "Red Dragon",          reqGS: 13500, hp: 105000, atk: 640, goldMin: 55,  goldMax: 85,   honor: 90,  gilda: 3, dropScroll: 0.0250, dropTemper: 0.0280, relicName: "Red Dragon Glider", relicBonus: "+30% Commerce",      relicChance: 0.0008 },
-        { id: "leviathan", icon: "icons/boss.png",   name: "Leviathan",           reqGS: 18500, hp: 185000, atk: 980, goldMin: 95,  goldMax: 145,  honor: 145, gilda: 5, dropScroll: 0.0350, dropTemper: 0.0380, relicName: "Enoan Galleon",     relicBonus: "+40% Fishing Gold",  relicChance: 0.0006 },
-        { id: "kyrios",    icon: "icons/boss.png",   name: "FINAL BOSS: Kyrios, God of Destruction", reqGS: 0, reqMaxGear: true, hp: 650000, atk: 2400, goldMin: 450, goldMax: 750, honor: 600, gilda: 20, dropScroll: 0.10, dropTemper: 0.10, relicName: "Crown of Kyrios", relicBonus: "+50% DPS, Gold & Honor", relicChance: 1.00 },
+        { id: "outlaws",   icon: "icons/weapon.png", name: "Outlaw Camp (Mob)",   reqGS: 0,     hp: 420,   atk: 20,  goldMin: 1.8, goldMax: 3.2,  honor: 8,   gilda: 0, dropScroll: 0.015, dropTemper: 0.015 },
+        { id: "serpentis", icon: "icons/boss.png",   name: "Serpentis (Dungeon)", reqGS: 1200,  hp: 1300,  atk: 48,  goldMin: 4.5, goldMax: 8.5,  honor: 20,  gilda: 0, dropScroll: 0.025, dropTemper: 0.028 },
+        { id: "hanure",    icon: "icons/boss.png",   name: "Hanure the Hunter",   reqGS: 2200,  hp: 2900,  atk: 85,  goldMin: 10,  goldMax: 18,   honor: 40,  gilda: 1, dropScroll: 0.038, dropTemper: 0.042, relicName: "Hanure's Fang",     relicBonus: "+15% Prof XP",       relicChance: 0.0030 },
+        { id: "morpheus",  icon: "icons/boss.png",   name: "Captain Morpheus",    reqGS: 4000,  hp: 6400,  atk: 155, goldMin: 21,  goldMax: 35,   honor: 75,  gilda: 1, dropScroll: 0.052, dropTemper: 0.058, relicName: "Searing Oath",      relicBonus: "1.10x Regrade Rate", relicChance: 0.0025 },
+        { id: "nazar",     icon: "icons/boss.png",   name: "Nazar (Abyssal)",     reqGS: 6500,  hp: 13000, atk: 250, goldMin: 40,  goldMax: 64,   honor: 130, gilda: 2, dropScroll: 0.070, dropTemper: 0.078, relicName: "Nazar's Crown",     relicBonus: "+20% Labor Regen",   relicChance: 0.0020 },
+        { id: "kraken",    icon: "icons/boss.png",   name: "Kraken",              reqGS: 9500,  hp: 25000, atk: 400, goldMin: 72,  goldMax: 118,  honor: 220, gilda: 3, dropScroll: 0.095, dropTemper: 0.105, relicName: "Kraken's Scepter",  relicBonus: "+25% Combat DPS",    relicChance: 0.0016 },
+        { id: "reddragon", icon: "icons/boss.png",   name: "Red Dragon",          reqGS: 13500, hp: 45000, atk: 620, goldMin: 125, goldMax: 205,  honor: 350, gilda: 5, dropScroll: 0.120, dropTemper: 0.130, relicName: "Red Dragon Glider", relicBonus: "+30% Commerce",      relicChance: 0.0014 },
+        { id: "leviathan", icon: "icons/boss.png",   name: "Leviathan",           reqGS: 18500, hp: 78000, atk: 950, goldMin: 210, goldMax: 350,  honor: 540, gilda: 8, dropScroll: 0.150, dropTemper: 0.160, relicName: "Enoan Galleon",     relicBonus: "+40% Fishing Gold",  relicChance: 0.0012 },
+        { id: "kyrios",    icon: "icons/boss.png",   name: "FINAL BOSS: Kyrios, God of Destruction", reqGS: 0, reqMaxGear: true, hp: 420000, atk: 2200, goldMin: 650, goldMax: 1050, honor: 1200, gilda: 25, dropScroll: 0.25, dropTemper: 0.25, relicName: "Crown of Kyrios", relicBonus: "+50% DPS, Gold & Honor", relicChance: 1.00 },
     ],
 
     EVENTS: [
@@ -333,9 +333,9 @@ window.AA_DATA = {
         { id: "red_charm",    name: "Red Charm (2.0x)",       costGold: 1600, costGilda: 2,  costHonor: 0    },
         { id: "anchor",       name: "Anchor Emblem (NoBrk)",  costGold: 2800, costGilda: 8,  costHonor: 0    },
         { id: "temper",       name: "Solar/Lunar Temper",     costGold: 280,  costGilda: 0,  costHonor: 0    },
-        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 250,  costGilda: 0,  costHonor: 350  },
-        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 1100, costGilda: 5,  costHonor: 1200 },
-        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 3800, costGilda: 15, costHonor: 3500 },
+        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 120,  costGilda: 0,  costHonor: 150  },
+        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 450,  costGilda: 2,  costHonor: 450  },
+        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 1200, costGilda: 4,  costHonor: 1100 },
     ],
 
     // Real-Time Land Ownership & Crop Plots (grows offline via Date.now()!)
@@ -351,13 +351,13 @@ window.AA_DATA = {
         { id: "crop_azalea",  name: "Azalea",             icon: "icons/azalea.png",        sec: 900,   costGold: 2,  reqLand: 1, outId: "azalea",      outMin: 10, outMax: 14, prof: "farming", profXp: 25,  desc: "15m real time → Process into Dried Flowers for Trade Packs!" },
         { id: "crop_cotton",  name: "Cotton",             icon: "icons/cotton.png",        sec: 1200,  costGold: 2,  reqLand: 1, outId: "cotton",      outMin: 12, outMax: 16, prof: "farming", profXp: 30,  desc: "20m real time → Weave into Fabric in Tailoring." },
         { id: "crop_saffron", name: "Saffron",            icon: "icons/saffron.png",       sec: 2700,  costGold: 6,  reqLand: 1, outId: "saffron",     outMin: 10, outMax: 14, prof: "farming", profXp: 55,  desc: "45m real time → Used in Mahadevi Saffron Trade Packs!" },
-        { id: "crop_cedar",   name: "Cedar Sapling",      icon: "icons/cedar_sapling.png", sec: 3600,  costGold: 8,  reqLand: 1, outId: "hardwood",    outMin: 12, outMax: 18, prof: "logging", profXp: 75,  tsChance: 0.025, desc: "1h real time → Hardwood + 2.5% Thunderstruck Tree chance!" },
-        { id: "crop_pine",    name: "Pine Sapling",       icon: "icons/pine_sapling.png",  sec: 7200,  costGold: 15, reqLand: 1, outId: "hardwood",    outMin: 16, outMax: 24, bonusOut: { id: "pine_sap", qty: 6 }, prof: "logging", profXp: 130, tsChance: 0.055, desc: "2h real time → Hardwood + Pine Sap + 5.5% Thunderstruck chance!" },
+        { id: "crop_cedar",   name: "Cedar Sapling",      icon: "icons/cedar_sapling.png", sec: 3600,  costGold: 8,  reqLand: 1, outId: "hardwood",    outMin: 12, outMax: 18, prof: "logging", profXp: 75,  tsChance: 0.055, desc: "1h real time → Hardwood + 5.5% Thunderstruck Tree chance!" },
+        { id: "crop_pine",    name: "Pine Sapling",       icon: "icons/pine_sapling.png",  sec: 7200,  costGold: 15, reqLand: 1, outId: "hardwood",    outMin: 16, outMax: 24, bonusOut: { id: "pine_sap", qty: 6 }, prof: "logging", profXp: 130, tsChance: 0.11, desc: "2h real time → Hardwood + Pine Sap + 11% Thunderstruck chance!" },
         { id: "crop_larder",  name: "Aged Cheese Larder", icon: "icons/larder.png",        sec: 10800, costGold: 35, reqLand: 2, inMat: { id: "grain", qty: 4 }, outId: "aged_cheese", outMin: 1, outMax: 1, prof: "farming", profXp: 200, desc: "3h real time (Req 16x16+) → Aged Cheese for 180-240g + 8 Gilda Pack!" },
     ],
 
     UPGRADES: [
-        { id: "patron",       name: "Patron & Bed",      icon: "icons/workers_comp.png",  max: 10, base: 600,  mul: 2.15, perk: "+500 Max LP & +0.75 LP/sec per level" },
+        { id: "patron",       name: "Patron & Bed",      icon: "icons/workers_comp.png",  max: 10, base: 600,  mul: 2.15, perk: "+500 Max LP & +0.35 LP/sec per level" },
         { id: "fishing_boat", name: "Fishing Boat",      icon: "icons/prof_fishing.png",  max: 8,  base: 1800, mul: 2.20, perk: "-7% Fishing Time & +10% Fishing Gold per level" },
         { id: "hauler",       name: "Freighter Hauler",  icon: "icons/prof_commerce.png", max: 8,  base: 2200, mul: 2.20, perk: "-7% Commerce Time & +15% Commerce Gold per level" },
         { id: "dawndrop",     name: "Dawnsdrop Gear",    icon: "icons/prof_handicrafts.png", max: 8, base: 1200, mul: 2.15, perk: "-6% Craft/Gather Time & +12% Prof XP per level" },

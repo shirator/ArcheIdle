@@ -204,7 +204,7 @@
         }
         return `${tr.name} ${sl.label}`;
     };
-    const getLaborRegen = () => (0.75 + (state.upgrades.patron || 0) * 0.12) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
+    const getLaborRegen = () => (1.50 + (state.upgrades.patron || 0) * 0.35) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
     const getSetBonus = () => D.ARMOR_SETS[state.armorSet] || D.ARMOR_SETS.leather;
     const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
