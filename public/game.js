@@ -89,6 +89,7 @@
             active: null, // { mode: "recipe", id, remaining: N } or { mode: "boss", id }
             queue: [],
             discovered: { items: {}, bosses: {}, tiers: { 1: true } },
+            playTimeSec: 0,
             progress: 0,
             lastSavedAt: Date.now(),
         };
@@ -224,6 +225,15 @@
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
     const getPrestigeXpMul = () => 1 + (state.prestige || 0) * 0.25;
     const getPrestigeLuckMul = () => 1 + (state.prestige || 0) * 0.08;
+    function fmtPlayTime(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const d = Math.floor(s / 86400);
+        const h = Math.floor((s % 86400) / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        if (d > 0) return `${d}d ${h}h ${m}m`;
+        if (h > 0) return `${h}h ${m}m`;
+        return `${m}m`;
+    }
 
     function markDiscovered(kind, id) {
         if (!id) return;
@@ -791,6 +801,7 @@
         const now = Date.now();
         const elapsed = Math.min(24 * 3600, Math.max(0, (now - (state.lastSavedAt || now)) / 1000));
         if (elapsed < 30) return;
+        state.playTimeSec = (state.playTimeSec || 0) + elapsed;
 
         const prevLP = state.labor;
         state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * elapsed);
@@ -1018,6 +1029,7 @@
                 <div class="stat-line"><span class="muted">Items Found</span><span>${cs.discItems}/${cs.totalItems}</span></div>
                 <div class="stat-line"><span class="muted">Bosses Slain</span><span class="red">${cs.discBosses}/${cs.totalBosses}</span></div>
                 <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${cs.relics}/7</span></div>
+                <div class="stat-line"><span class="muted">Time Played</span><span class="cyan">${fmtPlayTime(state.playTimeSec)}</span></div>
                 <div class="stat-line"><span class="muted">Next Bonus</span><span class="gold" style="font-size:10.5px">${nextM ? nextM.label : "ALL UNLOCKED!"}</span></div>
                 <button class="btn btn-xs btn-sel" style="width:100%;margin-top:6px" data-act="open-collection">📖 Completion Log (${cs.pct}%)</button>`;
         }
@@ -1745,6 +1757,7 @@
                     <div class="stat-line"><span><img class="curr-ic" src="icons/honor_badge.png" alt="" />Honor</span><span class="purple">${fmtNum(state.honor)}</span></div>
                     <div class="stat-line"><span>World Boss Relics</span><span class="cyan">${countRelics()} / 7</span></div>
                     <div class="stat-line"><span>Kyrios Soul (Prestige)</span><span class="purple">Lv.${state.prestige || 0}</span></div>
+                    <div class="stat-line"><span>Time Played</span><span class="cyan">${fmtPlayTime(state.playTimeSec)}</span></div>
                     <div class="muted" style="margin-top:4px">${doneQ} / ${D.QUESTS.length} story chapters completed</div>
                     <button class="btn btn-xs btn-sel" style="width:100%;margin-top:6px" data-act="open-collection">📖 Collection Log (${getCompletionStats().pct}%)</button>
                 </div>
@@ -2666,6 +2679,7 @@
     setInterval(() => {
         if (!booted) return;
         const sec = 0.5;
+        state.playTimeSec = (state.playTimeSec || 0) + sec;
         state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * sec);
 
         if (state.event.id && state.event.remaining > 0) {
