@@ -74,10 +74,10 @@ window.AA_DATA = {
     },
 
     CLASSES: {
-        darkrunner:  { name: "Darkrunner",  trees: "Battlerage / Shadowplay / Auramancy", bonus: "+20% DPS & 22% Crit (2x Hit)",         bossMul: 1.20, goldMul: 1.00, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0.22, burstChance: 0,    evasion: 0,    regenPct: 0    },
-        spellsinger: { name: "Spellsinger", trees: "Sorcery / Songcraft / Shadowplay",    bonus: "+18% Rare Drops & 18% Meteor (2.4x)",  bossMul: 1.12, goldMul: 1.00, dropMul: 1.18, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0,    burstChance: 0.18, evasion: 0,    regenPct: 0    },
-        primeval:    { name: "Primeval",    trees: "Archery / Shadowplay / Auramancy",    bonus: "+15% Gold, -10% Time & 20% Dodge",     bossMul: 1.06, goldMul: 1.15, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 0.90, critChance: 0,    burstChance: 0,    evasion: 0.20, regenPct: 0    },
-        cleric:      { name: "Cleric",      trees: "Vitalism / Auramancy / Songcraft",    bonus: "+25% HP/Honor & 4% HP Regen/2s",       bossMul: 1.04, goldMul: 1.00, dropMul: 1.00, honorMul: 1.25, hpMul: 1.25, healMul: 1.25, timeMul: 1.00, critChance: 0,    burstChance: 0,    evasion: 0,    regenPct: 0.04 },
+        darkrunner:  { name: "Darkrunner",  trees: "Battlerage / Shadowplay / Auramancy", bonus: "+20% DPS • Skills: Triple Slash, Shadowstep & Precision Strike", bossMul: 1.20, goldMul: 1.00, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0.22, burstChance: 0,    evasion: 0,    regenPct: 0    },
+        spellsinger: { name: "Spellsinger", trees: "Sorcery / Songcraft / Shadowplay",    bonus: "+12% DPS, +18% Rare Drops • Skills: Flamebolt, Arc Lightning & Meteor", bossMul: 1.12, goldMul: 1.00, dropMul: 1.18, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 1.00, critChance: 0,    burstChance: 0.18, evasion: 0,    regenPct: 0    },
+        primeval:    { name: "Primeval",    trees: "Archery / Shadowplay / Auramancy",    bonus: "+15% Gold, -10% Time, 20% Dodge • Skills: Endless, Concussive & Snipe", bossMul: 1.06, goldMul: 1.15, dropMul: 1.00, honorMul: 1.00, hpMul: 1.00, healMul: 1.00, timeMul: 0.90, critChance: 0,    burstChance: 0,    evasion: 0.20, regenPct: 0    },
+        cleric:      { name: "Cleric",      trees: "Vitalism / Auramancy / Songcraft",    bonus: "+25% HP/Honor, 4% Regen/2s • Skills: Antithesis, Mend & Ode",          bossMul: 1.04, goldMul: 1.00, dropMul: 1.00, honorMul: 1.25, hpMul: 1.25, healMul: 1.25, timeMul: 1.00, critChance: 0,    burstChance: 0,    evasion: 0,    regenPct: 0.04 },
     },
 
     // Active Class Combat Skills (auto-cast on cooldown with 2D animations & SFX!)
