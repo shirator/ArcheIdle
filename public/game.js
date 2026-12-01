@@ -2332,7 +2332,7 @@
         if (e.target.id === "inp-repeat") { view.repeatQty = Math.max(0, parseInt(e.target.value, 10) || 1); }
     });
 
-    document.getElementById("main-content").addEventListener("click", async (e) => {
+    (document.querySelector(".page-layout") || document.body).addEventListener("click", async (e) => {
         const el = e.target.closest("[data-act]");
         if (!el) return;
         const act = el.dataset.act, id = el.dataset.id;
