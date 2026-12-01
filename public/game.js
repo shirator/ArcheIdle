@@ -752,20 +752,26 @@
     }
 
     function tryAutoEat(maxHp, silent) {
-        if (state.combat.hp >= maxHp * 0.45) return false;
-        let fId = state.equippedFood || "food_carp";
-        if ((state.items[fId] || 0) <= 0) {
-            for (let i = D.FOODS.length - 1; i >= 0; i--) {
-                if ((state.items[D.FOODS[i].id] || 0) > 0) { fId = D.FOODS[i].id; state.equippedFood = fId; break; }
+        if (state.combat.hp >= maxHp * 0.50) return false;
+        let ate = 0, totalHeal = 0, lastDef = null;
+        while (state.combat.hp < maxHp * 0.70 && ate < 4) {
+            let fId = state.equippedFood || "food_carp";
+            if ((state.items[fId] || 0) <= 0) {
+                for (let i = D.FOODS.length - 1; i >= 0; i--) {
+                    if ((state.items[D.FOODS[i].id] || 0) > 0) { fId = D.FOODS[i].id; state.equippedFood = fId; break; }
+                }
             }
+            if ((state.items[fId] || 0) <= 0) break;
+            const fDef = D.FOODS.find((f) => f.id === fId) || D.FOODS[0];
+            state.items[fId] -= 1;
+            const healAmt = Math.round(fDef.heal * (getClassBonus().healMul || 1.0) * (getPrefixBonus().healMul || 1.0));
+            state.combat.hp = Math.min(maxHp, state.combat.hp + healAmt);
+            totalHeal += healAmt; ate++; lastDef = fDef;
         }
-        if ((state.items[fId] || 0) <= 0) return false;
-        const fDef = D.FOODS.find((f) => f.id === fId) || D.FOODS[0];
-        state.items[fId] -= 1;
-        const healAmt = Math.round(fDef.heal * (getClassBonus().healMul || 1.0) * (getPrefixBonus().healMul || 1.0));
-        state.combat.hp = Math.min(maxHp, state.combat.hp + healAmt);
-        if (!silent) notify(`Auto-Eat: ${fDef.name} (+${healAmt} HP, ${state.items[fId]} left)`);
-        return true;
+        if (ate > 0 && !silent && lastDef) {
+            notify(`Auto-Eat: ${ate > 1 ? `${ate}x ` : ""}${lastDef.name} (+${totalHeal} HP, ${state.items[lastDef.id] || 0} left)`);
+        }
+        return ate > 0;
     }
 
     function awardBossKill(def, silent) {
