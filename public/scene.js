@@ -217,21 +217,38 @@ window.AA_SCENE = (() => {
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
 
-        // Subtle stars
-        ctx.fillStyle = "rgba(245,200,76,0.28)";
-        for (let i = 0; i < 8; i++) {
+        // Subtle stars + soft moon
+        ctx.fillStyle = "rgba(245,200,76,0.32)";
+        for (let i = 0; i < 10; i++) {
             const sx = (i * 37 + 13) % w;
             const sy = (i * 19 + 5) % 24;
             ctx.fillRect(sx, sy, 1.5, 1.5);
         }
+        ctx.fillStyle = scene.mode === "combat" ? "rgba(239,68,68,0.22)" : "rgba(240,194,84,0.18)";
+        ctx.beginPath(); ctx.arc(w - 34, 16, 8, 0, Math.PI * 2); ctx.fill();
+
+        // Distant mountain silhouette for atmospheric depth
+        ctx.fillStyle = scene.mode === "combat" ? "rgba(48,20,22,0.55)" : scene.mode === "fishing" ? "rgba(18,45,66,0.55)" : "rgba(38,32,26,0.55)";
+        ctx.beginPath();
+        ctx.moveTo(0, h - 14);
+        ctx.lineTo(42, h - 32);
+        ctx.lineTo(88, h - 22);
+        ctx.lineTo(148, h - 36);
+        ctx.lineTo(210, h - 24);
+        ctx.lineTo(255, h - 34);
+        ctx.lineTo(w, h - 18);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
 
         // Ground or Water
         if (scene.mode === "fishing") {
             // Wooden pier on left, water on right
             ctx.fillStyle = "#4b3522";
-            ctx.fillRect(0, 46, 130, 16);
+            ctx.fillRect(0, 46, 130, h - 46);
             ctx.fillStyle = "#1d4ed8";
-            ctx.fillRect(126, 48, w - 126, 14);
+            ctx.fillRect(126, 48, w - 126, h - 48);
             ctx.strokeStyle = "rgba(56,189,248,0.55)";
             ctx.lineWidth = 1.2;
             ctx.beginPath();
@@ -243,7 +260,7 @@ window.AA_SCENE = (() => {
         } else {
             ctx.fillStyle = scene.mode === "combat" ? "#261a19" : "#28221c";
             ctx.fillRect(0, 48, w, h - 48);
-            ctx.fillStyle = "rgba(217,132,76,0.22)";
+            ctx.fillStyle = "rgba(217,132,76,0.28)";
             ctx.fillRect(0, 48, w, 1);
         }
     }

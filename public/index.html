@@ -60,7 +60,7 @@
 
     <!-- Bottom Running Task Box with Animated Idle Stage -->
     <section class="aa-taskbar">
-      <canvas id="idle-scene-canvas" class="scene-canvas" width="250" height="62"></canvas>
+      <canvas id="idle-scene-canvas" class="scene-canvas" width="280" height="74"></canvas>
       <div class="task-info">
         <div class="task-top">
           <span class="task-title" id="task-title">No task running</span>
@@ -125,25 +125,26 @@
     </footer>
   </div>
 
-    <!-- Right Widescreen Sidebar: Quick Guide & Reference -->
+    <!-- Right Widescreen Sidebar: Live Build, Land Timers & Action Queue -->
     <aside class="side-panel" id="side-right">
       <div class="side-card">
-        <div class="side-title" style="color:var(--copper)">How Progression Works</div>
-        <div class="guide-item"><b>Codependent Skills:</b> Click any missing material inside a recipe to jump straight to its source proficiency.</div>
-        <div class="guide-item"><b>Fishing Rods:</b> Craft higher rods in <i>Handicrafts</i> (needs Carpentry, Metalwork, Tailoring & Alchemy) to unlock Saltwater & Sunfish.</div>
+        <div class="side-title" style="color:var(--copper);display:flex;justify-content:space-between;align-items:center">
+          <span>Active Build & Event</span>
+          <button class="btn btn-xs" data-act="open-guide" style="padding:1px 6px;font-size:10px" title="Quick Rules & Guide">? Guide</button>
+        </div>
+        <div id="side-build"></div>
+        <div class="guide-item" id="side-event-timer" style="margin-top:6px;color:var(--gold);font-weight:600">Next Event: --</div>
+      </div>
+      <div class="side-card" style="flex:1;display:flex;flex-direction:column;min-height:150px">
+        <div class="side-title green" style="display:flex;justify-content:space-between;align-items:center">
+          <span>Land Estate (Live)</span>
+          <button class="btn btn-xs btn-copper hidden" id="side-harvest-all" data-act="harvest-all" style="padding:1px 7px;font-size:10px">Harvest All</button>
+        </div>
+        <div class="side-log" id="side-land"></div>
       </div>
       <div class="side-card">
-        <div class="side-title gold">Gear & Forge Rules</div>
-        <div class="guide-item"><b>Tier Craft:</b> Upgrading <i>Quest → Erenor</i> <b>keeps</b> your Grade, Temper, Lunagems & Lunafrost intact!</div>
-        <div class="guide-item"><b>Regrade:</b> Safe up to Heroic. Use <b>Anchor Emblems</b> at Celestial+ to prevent downgrade to Arcane.</div>
-        <div class="guide-item"><b>Lunagems:</b> Slots 1-2 are 100% safe. Slots 3-6 are 50% — failure shatters ALL gems in that piece!</div>
-      </div>
-      <div class="side-card">
-        <div class="side-title purple">Currencies & Events</div>
-        <div class="guide-item"><b>Labor:</b> 1 LP = 1 base Prof. Low LP? Cook fish & farm <b>Combat (0 LP)</b>!</div>
-        <div class="guide-item"><b>Honor:</b> Combat → Lunafrosts & Lunagems.</div>
-        <div class="guide-item"><b>Gilda:</b> Overseas Commerce & Bosses → Anchors & T2/T3 Gems.</div>
-        <div class="guide-item" id="side-event-timer" style="margin-top:6px;color:var(--gold)">Next Event: --</div>
+        <div class="side-title gold">Action Queue (Max 3)</div>
+        <div id="side-queue"><div class="muted" style="font-size:11px">Queue recipes from Folio (+ Queue) to chain tasks automatically.</div></div>
       </div>
     </aside>
   </div>

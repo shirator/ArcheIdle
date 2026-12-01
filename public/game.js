@@ -1053,13 +1053,64 @@
                 }).join("");
             }
         }
-        // Right: Event Countdown
+        // Right: Active Build & Event Countdown
+        const sb = document.getElementById("side-build");
+        if (sb) {
+            const clsB = getClassBonus(), setB = getSetBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses();
+            const preName = preB.name ? `<span class="gold">${preB.name}</span>` : `<span class="muted">Unlocks T4</span>`;
+            sb.innerHTML = `
+                <div class="stat-line"><span class="muted">Class</span><span class="purple" style="font-weight:700">${clsB.name}</span></div>
+                <div class="stat-line"><span class="muted">Armor Set</span><span class="cyan" style="font-weight:700">${setB.name}</span></div>
+                <div class="stat-line"><span class="muted">Set Prefix</span>${preName}</div>
+                <div class="stat-line"><span class="muted">Completion Bonus</span><span class="green">${compB.pct >= 15 ? `+${Math.round((compB.goldMul - 1) * 100)}%G / +${Math.round((compB.dpsMul - 1) * 100)}%DPS` : "Next @ 15%"}</span></div>`;
+        }
         const evT = document.getElementById("side-event-timer");
         if (evT) {
             const ev = getEventDef();
             evT.textContent = ev
                 ? `LIVE: ${ev.name} (${Math.ceil(state.event.remaining)}s)`
-                : `Next Server Event in ${Math.max(0, Math.ceil(state.event.cooldown || 0))}s`;
+                : `Next Event in ${Math.max(0, Math.ceil(state.event.cooldown || 0))}s`;
+        }
+        // Right: Live Land Estate Timers
+        const slBox = document.getElementById("side-land");
+        const harvBtn = document.getElementById("side-harvest-all");
+        if (slBox) {
+            const plots = state.land.plots || [];
+            let readyCnt = 0;
+            const nowMs = Date.now();
+            const rows = plots.map((pl, idx) => {
+                if (!pl) return `<div class="side-land-row muted">Plot #${idx + 1}: Empty</div>`;
+                const c = D.LAND_CROPS.find((x) => x.id === pl.cropId);
+                if (!c) return "";
+                const el = (nowMs - pl.plantedAt) / 1000;
+                const pct = Math.min(100, Math.max(0, (el / c.sec) * 100));
+                const rem = Math.max(0, Math.ceil(c.sec - el));
+                const isReady = rem <= 0;
+                if (isReady) readyCnt++;
+                const tStr = isReady ? `<span class="green" style="font-weight:700">READY!</span>` : `<span class="muted">${Math.floor(rem / 60)}m ${rem % 60}s</span>`;
+                return `<div class="side-land-row">
+                    <div style="display:flex;justify-content:space-between;font-size:11px"><span>${c.name}</span>${tStr}</div>
+                    <div class="prof-bar" style="height:4px;margin-top:3px"><div class="prof-bar-fill" style="width:${pct}%;background:${isReady ? "var(--green)" : "var(--copper)"}"></div></div>
+                </div>`;
+            }).join("");
+            slBox.innerHTML = rows || `<div class="muted">Open Land tab to plant crops!</div>`;
+            if (harvBtn) harvBtn.classList.toggle("hidden", readyCnt === 0);
+        }
+        // Right: Action Queue Panel
+        const sqBox = document.getElementById("side-queue");
+        if (sqBox) {
+            const q = state.queue || [];
+            if (q.length === 0) {
+                sqBox.innerHTML = `<div class="muted" style="font-size:11px">No queued tasks. Click <b>+ Queue</b> on any recipe in Folio.</div>`;
+            } else {
+                sqBox.innerHTML = q.map((item, idx) => {
+                    const r = D.RECIPES.find((x) => x.id === item.id);
+                    return `<div class="side-q-row">
+                        <span style="color:var(--gold);font-weight:600">${idx + 1}. ${r ? r.name : item.id} <span class="muted">(${item.remaining}x)</span></span>
+                        <button class="q-rm" data-act="unqueue" data-id="${idx}" title="Remove">✕</button>
+                    </div>`;
+                }).join("");
+            }
         }
     }
 
@@ -2636,6 +2687,29 @@
                 <div class="cls-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">${bossHtml}</div>
                 <div class="cc-label">Items Discovered (${cs.discItems}/${cs.totalItems})</div>
                 <div class="col-grid">${itemGrid}</div>`;
+            modal.classList.remove("hidden");
+            return;
+        } else if (act === "open-guide") {
+            const modal = document.getElementById("inspect-modal");
+            const body = document.getElementById("inspect-modal-body");
+            if (!modal || !body) return;
+            body.innerHTML = `
+                <div class="cc-hdr" style="margin-bottom:10px">
+                    <div>
+                        <div style="font-size:17px;font-weight:700;color:var(--gold)">Quick Guide & Rules</div>
+                        <div class="muted">ArcheAge Idle — Core Mechanics Reference</div>
+                    </div>
+                    <button class="btn btn-xs" id="inspect-close-btn">✕ Close</button>
+                </div>
+                <div class="box" style="margin-bottom:8px;line-height:1.6">
+                    <div><b>Codependent Skills:</b> Click any missing material inside a recipe to jump straight to its source proficiency.</div>
+                    <div><b>Action Queue:</b> Use <b>+ Queue</b> in Folio to chain up to 3 recipes automatically.</div>
+                    <div><b>Tier Craft:</b> Upgrading <i>Quest → Erenor</i> keeps your Grade, Temper, Lunagems & Lunafrost!</div>
+                    <div><b>Tier Grade Caps:</b> Quest→Heroic, Illustrious→Unique, Magnificent→Celestial, Epherium→Divine, Delphinad→Epic, Ayanad→Legendary, Erenor→Mythic.</div>
+                    <div><b>Regrade:</b> Safe up to Heroic. Use <b>Anchor Emblems</b> at Celestial+ to prevent downgrade to Arcane.</div>
+                    <div><b>Lunagems:</b> Slots 1–2 are 100% safe. Slots 3–6 are 50% — failure shatters ALL gems in that piece!</div>
+                    <div><b>Final Boss (Kyrios):</b> Unlocks only when all 10 gear slots are 100% maxed (Erenor Mythic +20, 60/60 T3 Gems, 10/10 T3 Frost).</div>
+                </div>`;
             modal.classList.remove("hidden");
             return;
         } else if (act === "sync-now") {

@@ -820,3 +820,46 @@ body {
 
 .col-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 210px; overflow-y: auto; padding: 4px 2px; }
 .col-item { display: inline-flex; align-items: center; justify-content: center; }
+
+
+/* ===== v11.0: Living Sidebar, Visual Polish & Mobile Refinement ===== */
+.side-card {
+  background: linear-gradient(180deg, rgba(35, 31, 27, 0.96) 0%, rgba(25, 22, 19, 0.96) 100%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.18s ease;
+}
+.side-card:hover { border-color: rgba(217, 132, 76, 0.45); }
+
+.side-land-row { padding: 4px 0; border-bottom: 1px solid rgba(70, 63, 56, 0.35); }
+.side-land-row:last-child { border-bottom: none; }
+.side-q-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 6px; margin-bottom: 4px; border-radius: 4px;
+  background: rgba(217, 132, 76, 0.10); border: 1px solid rgba(217, 132, 76, 0.28);
+  font-size: 11px;
+}
+
+.scene-canvas {
+  width: 280px; height: 74px;
+  border: 1px solid var(--border-hi);
+  border-radius: 5px;
+  box-shadow: inset 0 0 18px rgba(0,0,0,0.6), 0 2px 10px rgba(0,0,0,0.4);
+}
+
+.btn { transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease, box-shadow 0.14s ease; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn-copper:hover:not(:disabled) { box-shadow: 0 0 12px rgba(217, 132, 76, 0.35); }
+.btn-purple:hover:not(:disabled) { box-shadow: 0 0 12px rgba(197, 138, 249, 0.35); }
+
+.item-row, .cls-card, .box {
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hp-bar { height: 11px; border-radius: 5px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.65); }
+.hp-green { background: linear-gradient(90deg, #22c55e, #69d978); box-shadow: 0 0 8px rgba(105,217,120,0.35); }
+.hp-red   { background: linear-gradient(90deg, #b91c1c, #ef4444); box-shadow: 0 0 8px rgba(239,68,68,0.35); }
+
+@media (max-width: 720px) {
+  .scene-canvas { width: 100%; height: 64px; }
+  .foot-nav { overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; padding-bottom: 2px; }
+  .skill-cd-row { grid-template-columns: 1fr; }
+}
