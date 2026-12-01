@@ -307,11 +307,11 @@ window.AA_DATA = {
         { id: "hc_axe_2",        prof: "handicrafts", group: "Gathering Tools", name: "Master's Logging Axe (-30%)",    outId: "axe_2",        outQty: 1, reqProf: 45000,  labor: 70,  sec: 6.5, xp: 420, station: "Handicraft Kiln", mats: [{ id: "axe_1", qty: 1 }, { id: "gold_ingot", qty: 3 }, { id: "opaque_polish", qty: 1 }] },
 
         // ---- COOKING ----
-        { id: "ck_carp",     prof: "cooking", group: "Combat Food", name: "Carp Stew (+120 HP)",        outId: "food_carp",     outQty: 2, reqProf: 0,     labor: 6,  sec: 3.0, xp: 50,  station: "Cooking Pot", mats: [{ id: "raw_carp", qty: 1 }, { id: "grain", qty: 1 }] },
-        { id: "ck_sturgeon", prof: "cooking", group: "Combat Food", name: "Grilled Sturgeon (+260 HP)", outId: "food_sturgeon", outQty: 2, reqProf: 8000,  labor: 10, sec: 3.6, xp: 95,  station: "Cooking Pot", mats: [{ id: "raw_sturgeon", qty: 1 }, { id: "herb", qty: 1 }] },
-        { id: "ck_sailfish", prof: "cooking", group: "Combat Food", name: "Sailfish Steak (+480 HP)",   outId: "food_sailfish", outQty: 2, reqProf: 20000, labor: 14, sec: 4.2, xp: 150, station: "Cooking Pot", mats: [{ id: "raw_sailfish", qty: 1 }, { id: "rare_herb", qty: 1 }] },
-        { id: "ck_marlin",   prof: "cooking", group: "Combat Food", name: "Marlin Feast (+850 HP)",     outId: "food_marlin",   outQty: 2, reqProf: 45000, labor: 18, sec: 4.8, xp: 220, station: "Cooking Pot", mats: [{ id: "raw_marlin", qty: 1 }, { id: "rare_herb", qty: 2 }] },
-        { id: "ck_sunfish",  prof: "cooking", group: "Combat Food", name: "Sunfish Banquet (+1600 HP)", outId: "food_sunfish",  outQty: 2, reqProf: 80000, labor: 24, sec: 5.5, xp: 320, station: "Cooking Pot", mats: [{ id: "raw_sunfish", qty: 1 }, { id: "royal_seed", qty: 1 }] },
+        { id: "ck_carp",     prof: "cooking", group: "Combat Food", name: "Carp Stew (+120 HP)",        outId: "food_carp",     outQty: 3, reqProf: 0,     labor: 6,  sec: 2.6, xp: 65,  station: "Cooking Pot", mats: [{ id: "raw_carp", qty: 1 }, { id: "grain", qty: 1 }] },
+        { id: "ck_sturgeon", prof: "cooking", group: "Combat Food", name: "Grilled Sturgeon (+260 HP)", outId: "food_sturgeon", outQty: 3, reqProf: 2500,  labor: 10, sec: 3.2, xp: 120, station: "Cooking Pot", mats: [{ id: "raw_sturgeon", qty: 1 }, { id: "herb", qty: 1 }] },
+        { id: "ck_sailfish", prof: "cooking", group: "Combat Food", name: "Sailfish Steak (+480 HP)",   outId: "food_sailfish", outQty: 3, reqProf: 8000,  labor: 14, sec: 3.8, xp: 185, station: "Cooking Pot", mats: [{ id: "raw_sailfish", qty: 1 }, { id: "rare_herb", qty: 1 }] },
+        { id: "ck_marlin",   prof: "cooking", group: "Combat Food", name: "Marlin Feast (+850 HP)",     outId: "food_marlin",   outQty: 3, reqProf: 20000, labor: 18, sec: 4.4, xp: 260, station: "Cooking Pot", mats: [{ id: "raw_marlin", qty: 1 }, { id: "rare_herb", qty: 2 }] },
+        { id: "ck_sunfish",  prof: "cooking", group: "Combat Food", name: "Sunfish Banquet (+1600 HP)", outId: "food_sunfish",  outQty: 3, reqProf: 45000, labor: 24, sec: 5.0, xp: 380, station: "Cooking Pot", mats: [{ id: "raw_sunfish", qty: 1 }, { id: "royal_seed", qty: 1 }] },
 
         // ---- COMMERCE (Authentic ArcheAge Land -> Trade Packs!) ----
         { id: "tr_solis",  prof: "commerce", group: "Inland",   name: "Solis Dried Flower Pack",    outId: null, reqProf: 0,     labor: 48,  sec: 8.0,  xp: 105, goldMin: 30,  goldMax: 42,  gilda: 0, station: "Specialty Workbench", mats: [{ id: "dried_flowers", qty: 10 }, { id: "lumber", qty: 1 }] },
@@ -369,6 +369,8 @@ window.AA_DATA = {
         { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 120,  costGilda: 0,  costHonor: 150  },
         { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 450,  costGilda: 2,  costHonor: 450  },
         { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 1200, costGilda: 4,  costHonor: 1100 },
+        { id: "food_sturgeon",name: "Grilled Sturgeon (+260 HP)", costGold: 18, costGilda: 0, costHonor: 0 },
+        { id: "food_sailfish",name: "Sailfish Steak (+480 HP)",   costGold: 42, costGilda: 0, costHonor: 0 },
     ],
 
     // Real-Time Land Ownership & Crop Plots (grows offline via Date.now()!)
