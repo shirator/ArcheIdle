@@ -80,6 +80,39 @@ window.AA_DATA = {
         cleric:      { name: "Cleric",      trees: "Vitalism / Auramancy / Songcraft",    bonus: "+25% HP/Honor & 4% HP Regen/2s",       bossMul: 1.04, goldMul: 1.00, dropMul: 1.00, honorMul: 1.25, hpMul: 1.25, healMul: 1.25, timeMul: 1.00, critChance: 0,    burstChance: 0,    evasion: 0,    regenPct: 0.04 },
     },
 
+    // Active Class Combat Skills (auto-cast on cooldown with 2D animations & SFX!)
+    CLASS_SKILLS: {
+        darkrunner: [
+            { id: "dr_triple", name: "Triple Slash",     cd: 4,  dmgMul: 1.45, color: "#f5c84c", desc: "Rapid 3-hit melee combo (1.45x DPS)" },
+            { id: "dr_shadow", name: "Shadowstep",       cd: 8,  dmgMul: 1.75, color: "#a855f7", desc: "Blink behind boss for 1.75x Backstab" },
+            { id: "dr_prec",   name: "Precision Strike", cd: 12, dmgMul: 2.75, color: "#ef4444", desc: "Devastating 2.75x critical execution!" },
+        ],
+        spellsinger: [
+            { id: "ss_flame",  name: "Flamebolt",        cd: 4,  dmgMul: 1.40, color: "#fb923c", desc: "Blazing fire volley (1.4x DPS)" },
+            { id: "ss_arc",    name: "Arc Lightning",    cd: 9,  dmgMul: 2.25, color: "#38bdf8", desc: "High-voltage 2.25x thunderbolt" },
+            { id: "ss_meteor", name: "Meteor Strike",    cd: 15, dmgMul: 3.30, color: "#c084fc", desc: "Cataclysmic 3.3x meteor impact!" },
+        ],
+        primeval: [
+            { id: "pr_endless",name: "Endless Arrows",   cd: 4,  dmgMul: 1.35, color: "#facc15", desc: "Rapid arrow barrage (1.35x DPS)" },
+            { id: "pr_conc",   name: "Concussive Arrow", cd: 9,  dmgMul: 2.05, color: "#38bdf8", drBuff: 0.25, desc: "2.05x blast & weakens boss hit (-25%)" },
+            { id: "pr_snipe",  name: "Snipe",            cd: 14, dmgMul: 2.95, color: "#4ade80", desc: "Piercing 2.95x long-range shot!" },
+        ],
+        cleric: [
+            { id: "cl_anti",   name: "Antithesis",       cd: 5,  dmgMul: 1.30, healPct: 0.08, color: "#4ade80", desc: "1.3x Holy damage + heals 8% Max HP" },
+            { id: "cl_mend",   name: "Mend",             cd: 10, dmgMul: 0.40, healPct: 0.18, color: "#38bdf8", desc: "Restores 18% Max HP mid-fight!" },
+            { id: "cl_ode",    name: "Ode to Recovery",  cd: 15, dmgMul: 1.90, healPct: 0.12, drBuff: 0.20, color: "#f5c84c", desc: "1.9x Holy burst + 12% Heal + 20% DR" },
+        ],
+    },
+
+    // Account Completion Log Permanent Account Milestones
+    COMPLETION_MILESTONES: [
+        { pct: 15, label: "15%: +5% All Gold",            goldMul: 1.05 },
+        { pct: 35, label: "35%: +8% Prof XP",             profMul: 1.08 },
+        { pct: 55, label: "55%: +10% Combat DPS",         dpsMul:  1.10 },
+        { pct: 75, label: "75%: -8% Action Time",         timeMul: 0.92 },
+        { pct: 95, label: "95%: +15% Gold, DPS & Honor",  goldMul: 1.15, dpsMul: 1.15, honorMul: 1.15 },
+    ],
+
     GEAR_SLOTS: [
         { key: "weapon", label: "Weapon",    icon: "icons/weapon.png", gsMul: 1.45 },
         { key: "head",   label: "Helm",      icon: "icons/head.png",   gsMul: 0.78 },

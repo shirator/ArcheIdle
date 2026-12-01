@@ -38,6 +38,7 @@
           <img src="icons/workers_comp.png" alt="" /> <span id="lbl-lp-pots">+1k LP (0)</span>
         </button>
         <div class="tb-gs" id="lbl-gs">GS 0</div>
+        <button class="tb-pill" id="btn-sfx-mute" title="Toggle Sound Effects (SFX)" style="padding:3px 7px">🔊</button>
       </div>
       <div class="tb-title">ArcheAge Idle</div>
       <div class="tb-right" id="discord-area">
@@ -67,6 +68,7 @@
         </div>
         <div class="task-track"><div class="task-fill" id="task-fill"></div></div>
         <div class="task-sub" id="task-sub">Pick an activity from a proficiency page.</div>
+        <div class="queue-strip hidden" id="queue-strip"></div>
       </div>
     </section>
 
@@ -133,8 +135,8 @@
       <div class="side-card">
         <div class="side-title gold">Gear & Forge Rules</div>
         <div class="guide-item"><b>Tier Craft:</b> Upgrading <i>Quest → Erenor</i> <b>keeps</b> your Grade, Temper, Lunagems & Lunafrost intact!</div>
-        <div class="guide-item"><b>Regrade:</b> Safe up to Heroic. Use <b>Anchor Emblems</b> at Celestial+ to prevent Crystallization.</div>
-        <div class="guide-item"><b>Lunagems:</b> Existing gems never break. Full slots auto-upgrade the lowest tier gem.</div>
+        <div class="guide-item"><b>Regrade:</b> Safe up to Heroic. Use <b>Anchor Emblems</b> at Celestial+ to prevent downgrade to Arcane.</div>
+        <div class="guide-item"><b>Lunagems:</b> Slots 1-2 are 100% safe. Slots 3-6 are 50% — failure shatters ALL gems in that piece!</div>
       </div>
       <div class="side-card">
         <div class="side-title purple">Currencies & Events</div>
@@ -170,6 +172,7 @@
 
   <script src="./data.js"></script>
   <script src="./cloud.js"></script>
+  <script src="./sfx.js"></script>
   <script src="./scene.js"></script>
   <script src="./game.js"></script>
 </body>

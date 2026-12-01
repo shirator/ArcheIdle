@@ -87,6 +87,8 @@
             claimedQuests: {},
             stats: { iron_mined: 0, ingots: 0, cooked: 0, bosses: 0, totalGold: 0 },
             active: null, // { mode: "recipe", id, remaining: N } or { mode: "boss", id }
+            queue: [],
+            discovered: { items: {}, bosses: {}, tiers: { 1: true } },
             progress: 0,
             lastSavedAt: Date.now(),
         };
@@ -110,7 +112,17 @@
         out.relics = { ...(saved.relics || {}) };
         out.event = { ...def.event, ...(saved.event || {}) };
         out.combat = { ...def.combat, ...(saved.combat || {}) };
+        if (!Array.isArray(out.combat.skillCds) || out.combat.skillCds.length !== 3) out.combat.skillCds = [0, 0, 0];
         out.claimedQuests = { ...(saved.claimedQuests || {}) };
+        out.queue = Array.isArray(saved.queue) ? saved.queue.slice(0, 3) : [];
+        const disc = (saved.discovered && typeof saved.discovered === "object") ? saved.discovered : {};
+        out.discovered = {
+            items: { ...(disc.items || {}) },
+            bosses: { ...(disc.bosses || {}) },
+            tiers: { 1: true, ...(disc.tiers || {}) },
+        };
+        Object.keys(out.items).forEach((k) => { if ((out.items[k] || 0) > 0) out.discovered.items[k] = true; });
+        Object.keys(out.relics).forEach((b) => { if (out.relics[b]) out.discovered.bosses[b] = true; });
         if (saved.characterCreated === undefined) {
             out.characterCreated = Boolean(saved.level > 1 || saved.gold !== 40 || saved.classPicked);
         }
@@ -122,8 +134,10 @@
         out.gear = {};
         D.GEAR_SLOTS.forEach((s) => {
             const g = (saved.gear && saved.gear[s.key]) || {};
+            const tier = Number(g.tier) || 1;
+            for (let t = 1; t <= tier; t++) out.discovered.tiers[t] = true;
             out.gear[s.key] = {
-                tier: Number(g.tier) || 1,
+                tier,
                 grade: Number(g.grade) || 1,
                 temper: Number(g.temper) || 0,
                 gems: Array.isArray(g.gems) ? g.gems : [],
@@ -210,6 +224,64 @@
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
     const getPrestigeXpMul = () => 1 + (state.prestige || 0) * 0.25;
     const getPrestigeLuckMul = () => 1 + (state.prestige || 0) * 0.08;
+
+    function markDiscovered(kind, id) {
+        if (!id) return;
+        if (!state.discovered) state.discovered = { items: {}, bosses: {}, tiers: { 1: true } };
+        if (!state.discovered[kind]) state.discovered[kind] = {};
+        state.discovered[kind][id] = true;
+    }
+
+    function getCompletionStats() {
+        const disc = state.discovered || { items: {}, bosses: {}, tiers: { 1: true } };
+        const totalItems = Object.keys(D.ITEMS).length;
+        const discItems = Object.keys(D.ITEMS).filter((k) => (disc.items && disc.items[k]) || (state.items[k] || 0) > 0).length;
+        const totalBosses = D.BOSSES.length;
+        const discBosses = D.BOSSES.filter((b) => disc.bosses && disc.bosses[b.id]).length;
+        const discTiers = [1, 2, 3, 4, 5, 6, 7].filter((t) => disc.tiers && disc.tiers[t]).length;
+        const doneQ = Object.values(state.claimedQuests || {}).filter(Boolean).length;
+        const relics = countRelics();
+        const pct = Math.min(100, Math.round(
+            (discItems / Math.max(1, totalItems)) * 35 +
+            (discBosses / Math.max(1, totalBosses)) * 20 +
+            (discTiers / 7) * 15 +
+            (relics / 7) * 15 +
+            (doneQ / Math.max(1, D.QUESTS.length)) * 15
+        ));
+        return { pct, discItems, totalItems, discBosses, totalBosses, discTiers, relics, doneQ };
+    }
+
+    function getCompletionBonuses() {
+        const { pct } = getCompletionStats();
+        let goldMul = 1, profMul = 1, dpsMul = 1, timeMul = 1, honorMul = 1;
+        for (const m of (D.COMPLETION_MILESTONES || [])) {
+            if (pct >= m.pct) {
+                if (m.goldMul) goldMul *= m.goldMul;
+                if (m.profMul) profMul *= m.profMul;
+                if (m.dpsMul) dpsMul *= m.dpsMul;
+                if (m.timeMul) timeMul *= m.timeMul;
+                if (m.honorMul) honorMul *= m.honorMul;
+            }
+        }
+        return { pct, goldMul, profMul, dpsMul, timeMul, honorMul };
+    }
+
+    function popNextQueue() {
+        if (!Array.isArray(state.queue) || state.queue.length === 0) return false;
+        while (state.queue.length > 0) {
+            const nxt = state.queue.shift();
+            if (nxt && nxt.mode === "recipe") {
+                const rec = D.RECIPES.find((r) => r.id === nxt.id);
+                if (rec && getMaxCraftable(rec) > 0) {
+                    state.active = { mode: "recipe", id: rec.id, remaining: nxt.remaining || 10 };
+                    state.progress = 0;
+                    notify(`Queue started: ${rec.name} (${state.active.remaining}x)`);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     function getProfRank(profId) {
         const val = state.prof[profId] || 0;
@@ -524,9 +596,9 @@
 
     function getCombatStats() {
         const gs = getTotalGS();
-        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses();
         const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul * (preB.hpMul || 1));
-        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * (hasRelic("kraken") ? 1.25 : 1) * (hasRelic("kyrios") ? 1.50 : 1));
+        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * compB.dpsMul * (hasRelic("kraken") ? 1.25 : 1) * (hasRelic("kyrios") ? 1.50 : 1));
         const dr = Math.min(0.65, gs / 38000 + setB.drAdd + (preB.drAdd || 0));
         return { maxHp, dps, dr };
     }
@@ -635,6 +707,7 @@
                 }
             }
             if (rec.prof === "larceny" && isEvent("war_auroria")) gMul *= 1.5;
+            gMul *= getCompletionBonuses().goldMul;
             goldGain = (rec.goldMin + Math.random() * (rec.goldMax - rec.goldMin)) * gMul;
             state.gold += goldGain;
             state.stats.totalGold = (state.stats.totalGold || 0) + goldGain;
@@ -646,15 +719,20 @@
             msgParts.push(`+${gildaGain} Gilda`);
         }
 
-        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * (getPrefixBonus().profMul || 1) * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
+        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * (getPrefixBonus().profMul || 1) * getCompletionBonuses().profMul * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
         // Authentic ArcheAge rule: 1 Labor spent = 1 base Proficiency (+25% bonus for multi-material crafts!)
         const baseProf = Math.max(4, Math.round(rec.labor * (rec.mats && rec.mats.length > 0 ? 1.25 : 1.0)));
         const profGain = Math.round(baseProf * xpMul);
         state.prof[rec.prof] = Math.min(D.MAX_PROF, (state.prof[rec.prof] || 0) + profGain);
         addCharXp(Math.round(baseProf * 1.1));
+        if (rec.outId) markDiscovered("items", rec.outId);
 
         if (!silent) {
             notify(`${rec.name}: ${msgParts.join("  •  ")} (+${profGain} ${rec.prof})`);
+            if (window.AA_SFX) {
+                if (rec.prof === "fishing") window.AA_SFX.fish();
+                else window.AA_SFX.craft();
+            }
             if (window.AA_SCENE) {
                 const sKind = ["mining", "logging", "fishing", "commerce"].includes(rec.prof) ? rec.prof : "craft";
                 window.AA_SCENE.triggerEvent(sKind, msgParts[0] || `+${profGain} XP`, isDouble ? "#38bdf8" : "#f5c84c");
@@ -681,20 +759,21 @@
     }
 
     function awardBossKill(def, silent) {
-        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus();
-        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1) * (hasRelic("kyrios") ? 1.5 : 1);
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses();
+        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * compB.goldMul * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1) * (hasRelic("kyrios") ? 1.5 : 1);
         const dropMul = clsB.dropMul * (preB.dropMul || 1) * (isEvent("crimson_rift") ? 1.5 : 1);
         const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
-        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * (isEvent("crimson_rift") ? 2 : 1) * (hasRelic("kyrios") ? 1.5 : 1));
+        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * compB.honorMul * (isEvent("crimson_rift") ? 2 : 1) * (hasRelic("kyrios") ? 1.5 : 1));
         const gildaGain = (def.gilda || 0) * (isEvent("abyssal_attack") ? 2 : 1);
         state.gold += g; state.honor += h; state.gilda += gildaGain;
         state.stats.bosses = (state.stats.bosses || 0) + 1;
         state.stats.totalGold = (state.stats.totalGold || 0) + g;
+        markDiscovered("bosses", def.id);
         incDaily("bosses", 1);
         addCharXp(Math.round(def.hp * 0.15));
         let extra = gildaGain > 0 ? ` +${gildaGain}G` : "";
-        if (Math.random() < def.dropScroll * dropMul) { state.items.scroll = (state.items.scroll || 0) + 1; extra += " +1 Scroll"; }
-        if (Math.random() < def.dropTemper * dropMul) { state.items.temper = (state.items.temper || 0) + 1; extra += " +1 Temper"; }
+        if (Math.random() < def.dropScroll * dropMul) { state.items.scroll = (state.items.scroll || 0) + 1; markDiscovered("items", "scroll"); extra += " +1 Scroll"; }
+        if (Math.random() < def.dropTemper * dropMul) { state.items.temper = (state.items.temper || 0) + 1; markDiscovered("items", "temper"); extra += " +1 Temper"; }
         if (def.relicName && !hasRelic(def.id) && Math.random() < (def.relicChance || 0.04) * dropMul) {
             state.relics[def.id] = true;
             extra += ` [RELIC: ${def.relicName}!]`;
@@ -702,6 +781,7 @@
         }
         if (!silent) {
             notify(`Defeated ${def.name}: +${fmtGold(g)}, +${h}H${extra}`);
+            if (window.AA_SFX) window.AA_SFX.bossKill();
             if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_kill", `+${fmtGold(g)}`, "#f5c84c");
         }
         return g;
@@ -927,25 +1007,33 @@
                 qBox.innerHTML = `<div class="green" style="font-weight:700">All 10 Chapters Completed!</div>`;
             }
         }
-        // Left: Account Completion
+        // Left: Account Completion (clickable -> opens full Completion Log modal!)
         const cBox = document.getElementById("side-completion");
         if (cBox) {
-            const totalItems = Object.keys(D.ITEMS).length;
-            const ownedItems = Object.keys(D.ITEMS).filter((k) => (state.items[k] || 0) > 0).length;
-            const doneQ = Object.values(state.claimedQuests || {}).filter(Boolean).length;
-            const totalProf = D.PROFICIENCIES.reduce((a, p) => a + (state.prof[p.id] || 0), 0);
-            const maxProfAll = D.PROFICIENCIES.length * D.MAX_PROF;
-            const compPct = Math.min(100, Math.round(
-                (ownedItems / totalItems) * 30 + (doneQ / D.QUESTS.length) * 25 +
-                (countRelics() / 6) * 20 + (totalProf / maxProfAll) * 25
-            ));
+            const cs = getCompletionStats();
+            const nextM = (D.COMPLETION_MILESTONES || []).find((m) => cs.pct < m.pct);
             cBox.innerHTML = `
-                <div style="display:flex;justify-content:space-between;font-weight:700"><span>Overall</span><span class="green">${compPct}%</span></div>
-                <div class="prof-bar" style="margin:5px 0 8px"><div class="prof-bar-fill" style="width:${compPct}%;background:var(--gold)"></div></div>
-                <div class="stat-line"><span class="muted">Items Owned</span><span>${ownedItems}/${totalItems}</span></div>
-                <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${countRelics()}/7</span></div>
-                <div class="stat-line"><span class="muted">Boss Kills</span><span class="green">${state.stats.bosses || 0}</span></div>
-                <div class="stat-line"><span class="muted">Land Ready</span><span class="gold">${(state.land.plots || []).filter((pl) => { if (!pl) return false; const c = D.LAND_CROPS.find((x) => x.id === pl.cropId); return c && (Date.now() - pl.plantedAt) / 1000 >= c.sec; }).length} / ${(state.land.plots || []).length}</span></div>`;
+                <div style="display:flex;justify-content:space-between;font-weight:700"><span>Overall</span><span class="green">${cs.pct}%</span></div>
+                <div class="prof-bar" style="margin:5px 0 8px"><div class="prof-bar-fill" style="width:${cs.pct}%;background:var(--gold)"></div></div>
+                <div class="stat-line"><span class="muted">Items Found</span><span>${cs.discItems}/${cs.totalItems}</span></div>
+                <div class="stat-line"><span class="muted">Bosses Slain</span><span class="red">${cs.discBosses}/${cs.totalBosses}</span></div>
+                <div class="stat-line"><span class="muted">Boss Relics</span><span class="purple">${cs.relics}/7</span></div>
+                <div class="stat-line"><span class="muted">Next Bonus</span><span class="gold" style="font-size:10.5px">${nextM ? nextM.label : "ALL UNLOCKED!"}</span></div>
+                <button class="btn btn-xs btn-sel" style="width:100%;margin-top:6px" data-act="open-collection">📖 Completion Log (${cs.pct}%)</button>`;
+        }
+        // Action Queue Strip in Taskbar
+        const qStrip = document.getElementById("queue-strip");
+        if (qStrip) {
+            const q = state.queue || [];
+            if (q.length === 0) {
+                qStrip.classList.add("hidden");
+            } else {
+                qStrip.classList.remove("hidden");
+                qStrip.innerHTML = `<span class="muted" style="font-size:10.5px;font-weight:700">QUEUE (${q.length}/3):</span>` + q.map((item, idx) => {
+                    const r = D.RECIPES.find((x) => x.id === item.id);
+                    return `<span class="q-pill">${idx + 1}. ${r ? r.name : item.id} (${item.remaining}x) <button class="q-rm" data-act="unqueue" data-id="${idx}" title="Remove from queue">✕</button></span>`;
+                }).join("");
+            }
         }
         // Right: Event Countdown
         const evT = document.getElementById("side-event-timer");
@@ -1121,9 +1209,14 @@
                     <button class="btn btn-xs" data-act="set-rep" data-id="0" title="Run continuously">∞</button>
                 </div>
 
-                <button class="btn btn-copper craft-cta" data-act="start-recipe" data-id="${sel.id}" ${maxMake > 0 ? "" : "disabled"}>
-                    ${isGather ? "Start Gathering" : "Craft"}
-                </button>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                    <button class="btn btn-copper craft-cta" style="flex:1;margin-top:0" data-act="start-recipe" data-id="${sel.id}" ${maxMake > 0 ? "" : "disabled"}>
+                        ${isGather ? "Start Gathering" : "Craft"}
+                    </button>
+                    <button class="btn btn-sel" style="padding:8px 12px" data-act="queue-recipe" data-id="${sel.id}" title="Add to Action Queue (max 3 tasks)" ${(state.queue || []).length >= 3 ? "disabled" : ""}>
+                        + Queue (${view.repeatQty > 0 ? view.repeatQty : 10}x)
+                    </button>
+                </div>
                 <div class="craft-foot">You can make ${maxMake} &nbsp;|&nbsp; ${sec.toFixed(1)}s each &nbsp;|&nbsp; +${Math.max(4, Math.round(sel.labor * (sel.mats && sel.mats.length > 0 ? 1.25 : 1.0)))} Prof</div>`;
         }
 
@@ -1404,8 +1497,23 @@
             </div>`;
         }).join("");
 
+        const clsSkills = (D.CLASS_SKILLS && D.CLASS_SKILLS[state.classKey]) || D.CLASS_SKILLS.darkrunner;
+        const cds = Array.isArray(state.combat.skillCds) ? state.combat.skillCds : [0, 0, 0];
+        const skillBar = clsSkills.map((sk, idx) => {
+            const rem = Math.max(0, cds[idx] || 0);
+            const pct = Math.min(100, Math.max(0, ((sk.cd - rem) / sk.cd) * 100));
+            return `<div class="skill-cd-card" title="${sk.desc}">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700">
+                    <span style="color:${sk.color}">${sk.name}</span>
+                    <span class="muted">${rem > 0.1 ? `${rem.toFixed(1)}s` : "READY"}</span>
+                </div>
+                <div class="prof-bar" style="margin:4px 0 2px"><div class="prof-bar-fill" style="width:${pct}%;background:${sk.color}"></div></div>
+                <div class="muted" style="font-size:10px">${sk.desc}</div>
+            </div>`;
+        }).join("");
+
         return `
-            <div class="box" style="margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:center">
+            <div class="box" style="margin-bottom:8px;display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:center">
                 <div>
                     <div class="green" style="font-weight:700">Your HP: ${Math.floor(state.combat.hp)} / ${maxHp}</div>
                     <div class="hp-bar"><div class="hp-green" style="width:${(state.combat.hp / maxHp) * 100}%"></div></div>
@@ -1418,6 +1526,7 @@
                 </div>
                 <button class="btn btn-xs ${fQty > 0 ? "btn-sel" : "btn-danger"}" data-act="cycle-food">Auto-Eat: ${fDef.name}<br/>x${fQty} (+${fDef.heal} HP) [Switch]</button>
             </div>
+            <div class="skill-cd-row">${skillBar}</div>
             <div class="list-col">${rows}</div>`;
     }
 
@@ -1634,9 +1743,10 @@
                 <div class="stat-group">
                     <div class="stat-line"><span><img class="curr-ic" src="icons/gilda_star.png" alt="" />Gilda Star</span><span class="gold">${state.gilda}</span></div>
                     <div class="stat-line"><span><img class="curr-ic" src="icons/honor_badge.png" alt="" />Honor</span><span class="purple">${fmtNum(state.honor)}</span></div>
-                    <div class="stat-line"><span>World Boss Relics</span><span class="cyan">${countRelics()} / 6</span></div>
+                    <div class="stat-line"><span>World Boss Relics</span><span class="cyan">${countRelics()} / 7</span></div>
                     <div class="stat-line"><span>Kyrios Soul (Prestige)</span><span class="purple">Lv.${state.prestige || 0}</span></div>
                     <div class="muted" style="margin-top:4px">${doneQ} / ${D.QUESTS.length} story chapters completed</div>
+                    <button class="btn btn-xs btn-sel" style="width:100%;margin-top:6px" data-act="open-collection">📖 Collection Log (${getCompletionStats().pct}%)</button>
                 </div>
                 <div class="stat-group">
                     <div class="stat-line"><span>Equipment Points</span><span class="stat-val">${gs.toFixed(1)}</span></div>
@@ -2234,8 +2344,15 @@
             const costG = (25 + idx * 20) * tIdx;
             if (state.gold < costG) { notify(`Need ${fmtGold(costG)}.`); return; }
             state.gold -= costG; state.items[gt.itemId] -= 1;
-            if (Math.random() < (D.GEM_RATES[idx] ?? 0.50)) { g.gems[idx] = tIdx; notify(`${gt.name} Socketed on slot ${idx + 1}/6 (+${gt.gs} GS)!`); }
-            else { const lost = g.gems.length; g.gems = []; notify(`SHATTERED!! ${gt.name} failed on slot ${idx + 1}/6 — ALL ${lost} socketed gems broke!`); }
+            if (Math.random() < (D.GEM_RATES[idx] ?? 0.50)) {
+                g.gems[idx] = tIdx;
+                if (window.AA_SFX) window.AA_SFX.regradeSuccess();
+                notify(`${gt.name} Socketed on slot ${idx + 1}/6 (+${gt.gs} GS)!`);
+            } else {
+                const lost = g.gems.length; g.gems = [];
+                if (window.AA_SFX) window.AA_SFX.gemShatter();
+                notify(`SHATTERED!! ${gt.name} failed on slot ${idx + 1}/6 — ALL ${lost} socketed gems broke!`);
+            }
             saveLocal();
         } else if (act === "temper") {
             const g = state.gear[view.selectedSlot], costG = 25 + g.temper * 12;
@@ -2254,7 +2371,9 @@
             const g = state.gear[view.selectedSlot], nxt = D.GEAR_TIERS[g.tier + 1];
             if (!nxt || state.gold < nxt.craftGold || (nxt.craftMat && (state.items[nxt.craftMat] || 0) < nxt.matQty)) { notify("Missing Gold or Materials!"); return; }
             state.gold -= nxt.craftGold; if (nxt.craftMat) state.items[nxt.craftMat] -= nxt.matQty;
-            g.tier += 1; saveLocal(); notify(`Crafted & Equipped [${nxt.name}]!`);
+            g.tier += 1; markDiscovered("tiers", g.tier); saveLocal();
+            if (window.AA_SFX) window.AA_SFX.regradeSuccess();
+            notify(`Crafted & Equipped [${nxt.name}]!`);
             if (g.tier >= 7) {
                 const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot);
                 Cloud.announceWorld(`${state.playerName} crafted an [Erenor] ${sDef ? sDef.label : "Gear"}!`, "gold");
@@ -2446,6 +2565,60 @@
             const cost = getUpgradeCost(u);
             if (state.gold < cost) { notify(`Need ${fmtGold(cost)}.`); return; }
             state.gold -= cost; state.upgrades[id] = lvl + 1; saveLocal(); notify(`Upgraded ${u.name} to Lv.${lvl + 1}!`);
+        } else if (act === "queue-recipe") {
+            const rec = D.RECIPES.find((r) => r.id === id);
+            if (!rec) return;
+            if (!Array.isArray(state.queue)) state.queue = [];
+            if (state.queue.length >= 3) { notify("Action Queue is full (max 3 tasks)!"); return; }
+            const qty = view.repeatQty > 0 ? view.repeatQty : 10;
+            state.queue.push({ mode: "recipe", id: rec.id, remaining: qty });
+            saveLocal();
+            if (!state.active) popNextQueue();
+            else notify(`Queued: ${rec.name} (${qty}x) — Position #${state.queue.length}/3`);
+        } else if (act === "unqueue") {
+            const idx = Number(id);
+            if (Array.isArray(state.queue) && idx >= 0 && idx < state.queue.length) {
+                state.queue.splice(idx, 1); saveLocal();
+            }
+        } else if (act === "open-collection") {
+            const modal = document.getElementById("inspect-modal");
+            const body = document.getElementById("inspect-modal-body");
+            if (!modal || !body) return;
+            const cs = getCompletionStats();
+            const disc = state.discovered || { items: {}, bosses: {}, tiers: { 1: true } };
+            const milesHtml = (D.COMPLETION_MILESTONES || []).map((m) => `
+                <div class="cls-card ${cs.pct >= m.pct ? "active" : ""}" style="${cs.pct >= m.pct ? "" : "opacity:0.55"}">
+                    <div style="font-weight:700;font-size:11.5px;color:${cs.pct >= m.pct ? "var(--gold)" : "var(--muted)"}">${cs.pct >= m.pct ? "✓ " : ""}${m.label}</div>
+                </div>`).join("");
+            const bossHtml = D.BOSSES.map((b) => {
+                const ok = !!(disc.bosses && disc.bosses[b.id]);
+                const rel = b.relicName && hasRelic(b.id);
+                return `<div class="cls-card ${ok ? "active" : ""}" style="${ok ? "" : "opacity:0.45"}">
+                    <div style="font-weight:700;font-size:11.5px;color:${ok ? "var(--gold)" : "var(--muted)"}">${ok ? "✓ " : "✗ "}${b.name}</div>
+                    <div class="purple" style="font-size:10px">${b.relicName ? (rel ? `★ ${b.relicName}` : `Relic: ???`) : "Dungeon / Mob"}</div>
+                </div>`;
+            }).join("");
+            const itemGrid = Object.entries(D.ITEMS).map(([k, it]) => {
+                const ok = !!((disc.items && disc.items[k]) || (state.items[k] || 0) > 0);
+                return `<div class="col-item" style="${ok ? "" : "opacity:0.25;filter:grayscale(1)"}" title="${ok ? `${it.name}: ${it.desc || ""}` : "Undiscovered Item (???)"}">${framedIc(it.icon, ok ? it.grade : 0, 34)}</div>`;
+            }).join("");
+            body.innerHTML = `
+                <div class="cc-hdr" style="margin-bottom:10px">
+                    <div>
+                        <div style="font-size:17px;font-weight:700;color:var(--gold)">📖 Account Completion Log — ${cs.pct}%</div>
+                        <div class="muted">Items ${cs.discItems}/${cs.totalItems} • Bosses ${cs.discBosses}/${cs.totalBosses} • Tiers ${cs.discTiers}/7 • Relics ${cs.relics}/7 • Chapters ${cs.doneQ}/${D.QUESTS.length}</div>
+                    </div>
+                    <button class="btn btn-xs" id="inspect-close-btn">✕ Close</button>
+                </div>
+                <div class="prof-bar" style="height:10px;margin-bottom:10px"><div class="prof-bar-fill" style="width:${cs.pct}%;background:var(--gold)"></div></div>
+                <div class="cc-label">Permanent Account Milestones</div>
+                <div class="cls-grid" style="grid-template-columns:repeat(5,1fr);margin-bottom:10px">${milesHtml}</div>
+                <div class="cc-label">Bosses & World Boss Relics (${cs.discBosses}/${cs.totalBosses})</div>
+                <div class="cls-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">${bossHtml}</div>
+                <div class="cc-label">Items Discovered (${cs.discItems}/${cs.totalItems})</div>
+                <div class="col-grid">${itemGrid}</div>`;
+            modal.classList.remove("hidden");
+            return;
         } else if (act === "sync-now") {
             saveLocal(); await syncCloudNow(true); await refreshLeaderboard();
         } else if (act === "refresh-lb") { await refreshLeaderboard(); }
@@ -2476,11 +2649,11 @@
         if (view.useAnchor && gr.brk) state.items.anchor -= 1;
         const odds = getRegradeOdds(g.grade), roll = Math.random();
         const prevGrade = g.grade;
-        if (roll < odds.great && g.grade + 2 <= tierMax) { g.grade += 2; if (!silent) notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); }
-        else if (roll < odds.succ) { g.grade = Math.min(tierMax, g.grade + 1); if (!silent) notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); }
-        else if (odds.canBrk) { g.grade = 3; if (!silent) notify("MAJOR DOWNGRADE! Dropped back to [Arcane]!"); }
-        else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) notify(`Downgraded to [${D.GRADES[g.grade].name}].`); }
-        else if (!silent) notify(`Regrade failed (stayed [${gr.name}]).`);
+        if (roll < odds.great && g.grade + 2 <= tierMax) { g.grade += 2; if (!silent) { if (window.AA_SFX) window.AA_SFX.regradeGreat(); notify(`GREAT SUCCESS → [${D.GRADES[g.grade].name}]!`); } }
+        else if (roll < odds.succ) { g.grade = Math.min(tierMax, g.grade + 1); if (!silent) { if (window.AA_SFX) window.AA_SFX.regradeSuccess(); notify(`Regrade SUCCESS → [${D.GRADES[g.grade].name}]!`); } }
+        else if (odds.canBrk) { g.grade = 3; if (!silent) { if (window.AA_SFX) window.AA_SFX.regradeFail(); notify("MAJOR DOWNGRADE! Dropped back to [Arcane]!"); } }
+        else if (odds.canDown) { g.grade = Math.max(0, g.grade - 1); if (!silent) { if (window.AA_SFX) window.AA_SFX.regradeFail(); notify(`Downgraded to [${D.GRADES[g.grade].name}].`); } }
+        else if (!silent) { if (window.AA_SFX) window.AA_SFX.regradeFail(); notify(`Regrade failed (stayed [${gr.name}]).`); }
         if (g.grade >= 10 && prevGrade < 10) {
             const sDef = D.GEAR_SLOTS.find((s) => s.key === view.selectedSlot);
             Cloud.announceWorld(`${state.playerName} forged a [MYTHIC] ${D.GEAR_TIERS[g.tier].name} ${sDef ? sDef.label : "Gear"}!!`, "red");
@@ -2515,7 +2688,7 @@
             if (!rec) { state.active = null; }
             else if (getMaxCraftable(rec) <= 0) {
                 state.active = null; state.progress = 0;
-                notify(`Stopped ${rec.name}: out of Labor or Materials.`);
+                if (!popNextQueue()) notify(`Stopped ${rec.name}: out of Labor or Materials.`);
                 refreshMain = true;
             } else {
                 const dur = getRecipeSec(rec);
@@ -2525,7 +2698,10 @@
                     completeRecipe(rec, false);
                     if (state.active.remaining > 0) {
                         state.active.remaining -= 1;
-                        if (state.active.remaining <= 0) { state.active = null; state.progress = 0; }
+                        if (state.active.remaining <= 0) {
+                            state.active = null; state.progress = 0;
+                            popNextQueue();
+                        }
                     }
                     refreshMain = true;
                 }
@@ -2537,19 +2713,34 @@
                 const clsB = getClassBonus();
                 if (state.combat.enemyHp <= 0) { state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; }
                 let dmg = dps * sec;
+
+                // Active Class Combat Skills (3 cooldown abilities!)
+                const clsSkills = (D.CLASS_SKILLS && D.CLASS_SKILLS[state.classKey]) || D.CLASS_SKILLS.darkrunner;
+                if (!Array.isArray(state.combat.skillCds) || state.combat.skillCds.length !== 3) state.combat.skillCds = [0, 0, 0];
+                if ((state.combat.drBuffTimer || 0) > 0) state.combat.drBuffTimer = Math.max(0, state.combat.drBuffTimer - sec);
+                else state.combat.drBuff = 0;
+
+                for (let si = 0; si < clsSkills.length; si++) {
+                    const sk = clsSkills[si];
+                    state.combat.skillCds[si] = Math.max(0, (state.combat.skillCds[si] || 0) - sec);
+                    if (state.combat.skillCds[si] <= 0) {
+                        state.combat.skillCds[si] = sk.cd;
+                        if (sk.dmgMul) dmg += dps * sk.dmgMul;
+                        if (sk.healPct) {
+                            const hAmt = Math.round(maxHp * sk.healPct * (clsB.healMul || 1));
+                            state.combat.hp = Math.min(maxHp, state.combat.hp + hAmt);
+                            if (window.AA_SCENE) window.AA_SCENE.triggerEvent("heal", `+${hAmt}`, "#4ade80");
+                        }
+                        if (sk.drBuff) { state.combat.drBuff = Math.max(state.combat.drBuff || 0, sk.drBuff); state.combat.drBuffTimer = 6; }
+                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_hit", `${sk.name.toUpperCase()}!`, sk.color);
+                        if (window.AA_SFX) window.AA_SFX.combatSkill();
+                        break; // cast 1 skill per tick for clean visual feedback
+                    }
+                }
+
                 state.combat.atkTimer = (state.combat.atkTimer || 0) + sec;
                 if (state.combat.atkTimer >= 2.0) {
                     state.combat.atkTimer -= 2.0;
-                    // Class Combat Passives!
-                    if (clsB.critChance && Math.random() < clsB.critChance) {
-                        dmg += dps * 1.0; // Darkrunner Precision Strike (2x!)
-                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_hit", "CRIT 2x!", "#facc15");
-                    } else if (clsB.burstChance && Math.random() < clsB.burstChance) {
-                        dmg += dps * 1.4; // Spellsinger Meteor Burst (2.4x!)
-                        if (window.AA_SCENE) window.AA_SCENE.triggerEvent("combat_hit", "METEOR!", "#c084fc");
-                    } else if (window.AA_SCENE) {
-                        window.AA_SCENE.triggerEvent("combat_hit", "", "#ef4444");
-                    }
                     if (clsB.regenPct) {
                         const rHeal = Math.round(maxHp * clsB.regenPct);
                         state.combat.hp = Math.min(maxHp, state.combat.hp + rHeal);
@@ -2559,7 +2750,8 @@
                     if (dodged) {
                         if (window.AA_SCENE) window.AA_SCENE.spawnFloat("DODGE!", "#38bdf8", 80, 22);
                     } else {
-                        state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - dr)));
+                        const effDr = Math.min(0.80, dr + (state.combat.drBuff || 0));
+                        state.combat.hp -= Math.max(1, Math.floor(b.atk * (1 - effDr)));
                         damageGearDurability(0.25, false);
                     }
                     tryAutoEat(maxHp, false);
@@ -2593,6 +2785,14 @@
     window.addEventListener("offline", () => { Cloud.setOffline(); renderDiscordHeader(); notify("Offline mode — saving locally!"); });
     window.addEventListener("beforeunload", () => { if (booted) saveLocal(); });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+    // SFX Mute Toggle Button
+    const sfxBtn = document.getElementById("btn-sfx-mute");
+    if (sfxBtn && window.AA_SFX) {
+        const syncSfxIcon = () => { sfxBtn.textContent = window.AA_SFX.isMuted() ? "🔇" : "🔊"; };
+        syncSfxIcon();
+        sfxBtn.addEventListener("click", () => { window.AA_SFX.toggleMute(); syncSfxIcon(); });
+    }
 
     // Native ArcheAge Rich Hover Tooltip for Gear Slots
     const ttEl = document.getElementById("aa-tooltip");

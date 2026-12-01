@@ -1,10 +1,11 @@
-const CACHE_NAME = "aa-idle-web-v9.1";
+const CACHE_NAME = "aa-idle-web-v10.0";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./data.js",
   "./cloud.js",
+  "./sfx.js",
   "./scene.js",
   "./game.js",
   "./manifest.json",
