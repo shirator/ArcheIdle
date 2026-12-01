@@ -457,16 +457,17 @@ window.AA_DATA = {
         { id: "d_regrades", name: "Forge Master: Attempt 5 Regrades or Tempers",   stat: "forges",   target: 5,  rewardGold: 140, rewardGilda: 2, rewardHonor: 200, rewardItem: "temper",       rewardQty: 2 },
     ],
 
-    // Unlockable Equipable Titles (shown on Character Sheet & Global Leaderboard)
+    // Unlockable Equipable Titles with Passive Buffs (shown on Character Sheet & Global Leaderboard)
     TITLES: [
-        { id: "",              name: "None",            reqText: "Default",                                check: () => true },
-        { id: "Adventurer",    name: "Adventurer",      reqText: "Reach Character Lv.10",                  check: (s) => (s.level || 1) >= 10 },
-        { id: "Land Baron",    name: "Land Baron",      reqText: "Own a 16x16 Scarecrow Farm or larger",   check: (s) => ((s.land && s.land.tier) || 1) >= 2 },
-        { id: "Master Angler", name: "Master Angler",   reqText: "Reach 50,000 Fishing Proficiency",       check: (s) => ((s.prof && s.prof.fishing) || 0) >= 50000 },
-        { id: "Thunderstruck", name: "Thunderstruck",   reqText: "Own a Thunderstruck Tree",               check: (s) => ((s.items && s.items.thunder) || 0) >= 1 },
-        { id: "Relic Hunter",  name: "Relic Hunter",    reqText: "Collect 3+ World Boss Relics",           check: (s) => Object.values(s.relics || {}).filter(Boolean).length >= 3 },
-        { id: "Mythic Forger", name: "Mythic Forger",   reqText: "Forge any [Mythic] Gear Slot",           check: (s) => Object.values(s.gear || {}).some((g) => (g.grade || 0) >= 10) },
-        { id: "Erenor Artisan",name: "Erenor Artisan",  reqText: "Craft any [Erenor] Tier 7 Gear Slot",    check: (s) => Object.values(s.gear || {}).some((g) => (g.tier || 1) >= 7) },
-        { id: "Kyrios Legend", name: "Kyrios Legend",   reqText: "Complete at least 1 Fresh Start",        check: (s) => (s.prestige || 0) >= 1 },
+        { id: "",              name: "None",           bonus: "No title buff",                    reqText: "Default",                               check: () => true },
+        { id: "Adventurer",    name: "Adventurer",     bonus: "+5% Prof XP",                      profMul: 1.05, reqText: "Reach Character Lv.10",                  check: (s) => (s.level || 1) >= 10 },
+        { id: "Land Baron",    name: "Land Baron",     bonus: "+8% All Gold",                     goldMul: 1.08, reqText: "Own a 16x16 Scarecrow Farm or larger",   check: (s) => ((s.land && s.land.tier) || 1) >= 2 },
+        { id: "Master Angler", name: "Master Angler",  bonus: "+10% Fishing Gold & +5% Prof XP",  fishGoldMul: 1.10, profMul: 1.05, reqText: "Reach 50,000 Fishing Proficiency", check: (s) => ((s.prof && s.prof.fishing) || 0) >= 50000 },
+        { id: "Thunderstruck", name: "Thunderstruck",  bonus: "+8% Rare Drops",                   dropMul: 1.08, reqText: "Own a Thunderstruck Tree",               check: (s) => ((s.items && s.items.thunder) || 0) >= 1 },
+        { id: "Relic Hunter",  name: "Relic Hunter",   bonus: "+8% Combat DPS & +8% Honor",       dpsMul: 1.08, honorMul: 1.08, reqText: "Collect 3+ World Boss Relics", check: (s) => Object.values(s.relics || {}).filter(Boolean).length >= 3 },
+        { id: "Mythic Forger", name: "Mythic Forger",  bonus: "+10% Combat DPS & +5% Regrade",    dpsMul: 1.10, luckMul: 1.05, reqText: "Forge any [Mythic] Gear Slot", check: (s) => Object.values(s.gear || {}).some((g) => (g.grade || 0) >= 10) },
+        { id: "Erenor Artisan",name: "Erenor Artisan", bonus: "+10% All Gold & +10% Labor Regen", goldMul: 1.10, lpMul: 1.10, reqText: "Craft any [Erenor] Tier 7 Gear Slot", check: (s) => Object.values(s.gear || {}).some((g) => (g.tier || 1) >= 7) },
+        { id: "Kyrios Legend", name: "Kyrios Legend",  bonus: "+12% All Gold & +10% Prof XP",     goldMul: 1.12, profMul: 1.10, reqText: "Complete at least 1 Fresh Start", check: (s) => (s.prestige || 0) >= 1 },
+        { id: "Godslayer",     name: "Godslayer",      bonus: "+15% DPS, Gold & Honor",           dpsMul: 1.15, goldMul: 1.15, honorMul: 1.15, reqText: "Defeat Final Boss: Kyrios", check: (s) => !!(s.relics && s.relics.kyrios) },
     ],
 };

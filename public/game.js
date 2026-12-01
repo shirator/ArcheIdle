@@ -219,7 +219,12 @@
         }
         return `${tr.name} ${sl.label}`;
     };
-    const getLaborRegen = () => (1.50 + (state.upgrades.patron || 0) * 0.35) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0);
+    const getTitleBonus = () => {
+        if (!state.title || !D.TITLES) return D.TITLES[0];
+        const t = D.TITLES.find((x) => x.id === state.title);
+        return (t && t.check(state)) ? t : D.TITLES[0];
+    };
+    const getLaborRegen = () => (1.50 + (state.upgrades.patron || 0) * 0.35) * (hasRelic("nazar") ? 1.2 : 1.0) * (getPrefixBonus().lpMul || 1.0) * (getTitleBonus().lpMul || 1.0);
     const getSetBonus = () => D.ARMOR_SETS[state.armorSet] || D.ARMOR_SETS.leather;
     const getClassBonus = () => D.CLASSES[state.classKey] || D.CLASSES.darkrunner;
     const getPrestigeGoldMul = () => 1 + (state.prestige || 0) * 0.30;
@@ -606,9 +611,9 @@
 
     function getCombatStats() {
         const gs = getTotalGS();
-        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses();
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses(), titB = getTitleBonus();
         const maxHp = Math.floor((260 + gs * 0.22 + state.level * 12) * setB.hpMul * clsB.hpMul * (preB.hpMul || 1));
-        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * compB.dpsMul * (hasRelic("kraken") ? 1.25 : 1) * (hasRelic("kyrios") ? 1.50 : 1));
+        const dps = Math.floor((20 + gs * 0.068 + state.level * 1.5) * setB.bossMul * clsB.bossMul * (preB.bossMul || 1) * compB.dpsMul * (titB.dpsMul || 1) * (hasRelic("kraken") ? 1.25 : 1) * (hasRelic("kyrios") ? 1.50 : 1));
         const dr = Math.min(0.65, gs / 38000 + setB.drAdd + (preB.drAdd || 0));
         return { maxHp, dps, dr };
     }
@@ -619,7 +624,7 @@
     function getRegradeOdds(gradeIdx) {
         const gr = D.GRADES[gradeIdx] || D.GRADES[0];
         const charmMul = view.selectedCharm === "yellow_charm" ? 1.5 : view.selectedCharm === "red_charm" ? 2.0 : 1.0;
-        const bonusMul = (hasRelic("morpheus") ? 1.10 : 1.0) * (isEvent("regrade_event") ? 1.20 : 1.0) * getPrestigeLuckMul();
+        const bonusMul = (hasRelic("morpheus") ? 1.10 : 1.0) * (isEvent("regrade_event") ? 1.20 : 1.0) * getPrestigeLuckMul() * (getTitleBonus().luckMul || 1.0);
         const totalMul = charmMul * bonusMul;
         const succ = Math.min(1, gr.rate * totalMul);
         const great = Math.min(succ * 0.45, gr.great * totalMul);
@@ -717,7 +722,8 @@
                 }
             }
             if (rec.prof === "larceny" && isEvent("war_auroria")) gMul *= 1.5;
-            gMul *= getCompletionBonuses().goldMul;
+            const titB = getTitleBonus();
+            gMul *= getCompletionBonuses().goldMul * (titB.goldMul || 1) * (rec.prof === "fishing" ? (titB.fishGoldMul || 1) : 1);
             goldGain = (rec.goldMin + Math.random() * (rec.goldMax - rec.goldMin)) * gMul;
             state.gold += goldGain;
             state.stats.totalGold = (state.stats.totalGold || 0) + goldGain;
@@ -729,7 +735,7 @@
             msgParts.push(`+${gildaGain} Gilda`);
         }
 
-        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * (getPrefixBonus().profMul || 1) * getCompletionBonuses().profMul * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
+        const xpMul = (1 + rk.expAdd / 100) * (1 + (state.upgrades.dawndrop || 0) * 0.12) * setB.profMul * (getPrefixBonus().profMul || 1) * getCompletionBonuses().profMul * (getTitleBonus().profMul || 1) * getPrestigeXpMul() * (hasRelic("hanure") ? 1.15 : 1);
         // Authentic ArcheAge rule: 1 Labor spent = 1 base Proficiency (+25% bonus for multi-material crafts!)
         const baseProf = Math.max(4, Math.round(rec.labor * (rec.mats && rec.mats.length > 0 ? 1.25 : 1.0)));
         const profGain = Math.round(baseProf * xpMul);
@@ -775,11 +781,11 @@
     }
 
     function awardBossKill(def, silent) {
-        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses();
-        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * compB.goldMul * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1) * (hasRelic("kyrios") ? 1.5 : 1);
-        const dropMul = clsB.dropMul * (preB.dropMul || 1) * (isEvent("crimson_rift") ? 1.5 : 1);
+        const setB = getSetBonus(), clsB = getClassBonus(), preB = getPrefixBonus(), compB = getCompletionBonuses(), titB = getTitleBonus();
+        const goldMul = setB.goldMul * clsB.goldMul * (preB.goldMul || 1) * compB.goldMul * (titB.goldMul || 1) * getPrestigeGoldMul() * (isEvent("war_auroria") ? 1.5 : 1) * (hasRelic("kyrios") ? 1.5 : 1);
+        const dropMul = clsB.dropMul * (preB.dropMul || 1) * (titB.dropMul || 1) * (isEvent("crimson_rift") ? 1.5 : 1);
         const g = (def.goldMin + Math.random() * (def.goldMax - def.goldMin)) * goldMul;
-        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * compB.honorMul * (isEvent("crimson_rift") ? 2 : 1) * (hasRelic("kyrios") ? 1.5 : 1));
+        const h = Math.round(def.honor * clsB.honorMul * (preB.honorMul || 1) * compB.honorMul * (titB.honorMul || 1) * (isEvent("crimson_rift") ? 2 : 1) * (hasRelic("kyrios") ? 1.5 : 1));
         const gildaGain = (def.gilda || 0) * (isEvent("abyssal_attack") ? 2 : 1);
         state.gold += g; state.honor += h; state.gilda += gildaGain;
         state.stats.bosses = (state.stats.bosses || 0) + 1;
@@ -1864,12 +1870,13 @@
                 </div>
                 ${view.showTitleMgr ? `
                 <div style="margin-top:8px">
-                    <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:5px">Equipable Titles (Shown on Leaderboard)</div>
+                    <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:5px">Equipable Titles (Passive Buff + Leaderboard Badge)</div>
                     <div class="cls-grid">${D.TITLES.map((t) => {
                         const unlocked = t.check(state);
                         const active = (state.title || "") === t.id;
                         return `<div class="cls-card ${active ? "active" : ""}" style="${unlocked ? "" : "opacity:0.42;cursor:not-allowed"}" ${unlocked ? `data-act="set-title" data-id="${escHtml(t.id)}"` : ""}>
                             <div style="font-weight:700;font-size:12px;color:${active ? "var(--gold)" : "#fff"}">${t.id ? `&lt;${t.name}&gt;` : "No Title"}</div>
+                            <div class="cyan" style="font-size:10.5px;margin-top:1px">${t.bonus || ""}</div>
                             <div class="muted" style="font-size:10px">${unlocked ? (active ? "Equipped" : "Unlocked — Click to equip") : t.reqText}</div>
                         </div>`;
                     }).join("")}</div>
