@@ -329,17 +329,72 @@ window.AA_SCENE = (() => {
             ctx.fillStyle = "#fde047";
             ctx.fillRect(bx - 6, by - 3, 3, 3);
             ctx.fillRect(bx + 2, by - 3, 3, 3);
-        } else if (scene.mode === "craft" || scene.mode === "farming" || scene.mode === "larceny") {
-            // Anvil / Workbench + warm forge glow
+        } else if (scene.mode === "farming") {
+            // Garden patch with growing crops (no fire!)
+            ctx.fillStyle = "#5c3d24";
+            ctx.fillRect(148, 44, 62, 6);
+            for (let i = 0; i < 4; i++) {
+                const gx = 156 + i * 14;
+                const sway = Math.sin(time * 3 + i) * 1.5;
+                ctx.strokeStyle = "#22c55e";
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(gx, 44); ctx.lineTo(gx + sway, 32); ctx.stroke();
+                ctx.fillStyle = i % 2 === 0 ? "#4ade80" : "#facc15";
+                ctx.beginPath(); ctx.arc(gx + sway, 30, 3, 0, Math.PI * 2); ctx.fill();
+            }
+            drawHero(122, 36, swing * 0.6, 0, "hammer");
+        } else if (scene.mode === "cooking") {
+            // Cooking pot over campfire
+            const fl = 4.5 + Math.sin(time * 11) * 1.3;
+            ctx.fillStyle = "#78350f";
+            ctx.fillRect(154, 46, 18, 3);
+            ctx.fillStyle = "rgba(249,115,22,0.85)";
+            ctx.beginPath(); ctx.arc(163, 43, fl, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#334155";
+            ctx.beginPath(); ctx.arc(163, 35, 9, 0, Math.PI); ctx.fill();
+            ctx.fillRect(154, 32, 18, 4);
+            // Steam puffs
+            const stY = 26 - ((time * 14) % 12);
+            ctx.fillStyle = "rgba(226,232,240,0.45)";
+            ctx.beginPath(); ctx.arc(161 + Math.sin(time * 4) * 2, stY, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(166 - Math.sin(time * 3) * 2, stY - 3, 2, 0, Math.PI * 2); ctx.fill();
+            drawHero(126, 36, swing * 0.5, 0, "hammer");
+        } else if (scene.mode === "larceny") {
+            // Treasure crate / coinpurse with gold shimmer (no fire!)
+            ctx.fillStyle = "#78350f";
+            ctx.fillRect(156, 34, 24, 14);
+            ctx.strokeStyle = "#f5c84c";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(156, 34, 24, 14);
+            ctx.fillStyle = "#fde047";
+            ctx.fillRect(166, 38, 4, 4);
+            drawHero(126, 36, swing * 0.5, 0, "none");
+        } else if (scene.mode === "metalwork") {
+            // Anvil + forge glow (only for Metalwork!)
             ctx.fillStyle = "#475569";
             ctx.fillRect(150, 38, 22, 6);
             ctx.fillRect(156, 44, 10, 4);
-            // Forge flame glow
             const fl = 4 + Math.sin(time * 12) * 1.5;
             ctx.fillStyle = "rgba(251,146,60,0.85)";
             ctx.beginPath(); ctx.arc(196, 43, fl, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = "#fef08a";
             ctx.beginPath(); ctx.arc(196, 44, fl * 0.5, 0, Math.PI * 2); ctx.fill();
+            drawHero(126, 36, swing, 0, "hammer");
+        } else if (scene.mode === "craft" || scene.mode === "carpentry" || scene.mode === "tailoring" || scene.mode === "handicrafts" || scene.mode === "alchemy") {
+            // Clean Wooden Workbench / Alchemy Table (no fire!)
+            ctx.fillStyle = "#6b4423";
+            ctx.fillRect(148, 38, 34, 4);
+            ctx.fillRect(152, 42, 4, 6);
+            ctx.fillRect(174, 42, 4, 6);
+            if (scene.mode === "alchemy") {
+                ctx.fillStyle = "#38bdf8";
+                ctx.beginPath(); ctx.arc(159, 34, 3.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#c084fc";
+                ctx.beginPath(); ctx.arc(170, 34, 3.5, 0, Math.PI * 2); ctx.fill();
+            } else {
+                ctx.fillStyle = "#cbd5e1";
+                ctx.fillRect(156, 34, 18, 4);
+            }
             drawHero(126, 36, swing, 0, "hammer");
         } else {
             // Idle Campfire!

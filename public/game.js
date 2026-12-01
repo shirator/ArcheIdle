@@ -847,7 +847,7 @@
             if (state.active && state.active.mode === "boss") sMode = "combat";
             else if (state.active && state.active.mode === "recipe") {
                 const r = D.RECIPES.find((x) => x.id === state.active.id);
-                if (r) sMode = ["mining", "logging", "fishing", "commerce"].includes(r.prof) ? r.prof : "craft";
+                if (r) sMode = r.prof || "craft";
             }
             window.AA_SCENE.setState({ mode: sMode, classKey: state.classKey, armorSet: state.armorSet });
         }
