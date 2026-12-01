@@ -1796,15 +1796,17 @@
         };
 
         const respecCost = state.classPicked ? (150 + state.level * 25) : 0;
-        const clsCards = Object.entries(D.CLASSES).map(([k, v]) => `
-            <div class="cls-card ${state.classKey === k ? "active" : ""}" data-act="set-class" data-id="${k}">
+        const clsCards = Object.entries(D.CLASSES).map(([k, v]) => {
+            const isConf = view.classSwapConfirm === k;
+            return `<div class="cls-card ${state.classKey === k ? "active" : ""}" style="${isConf ? "border-color:var(--red)" : ""}" data-act="set-class" data-id="${k}">
                 <div style="display:flex;justify-content:space-between;align-items:center">
-                    <span style="font-weight:700;font-size:12.5px;color:${state.classKey === k ? "var(--gold)" : "var(--text)"}">${v.name}</span>
-                    <span class="gold" style="font-size:10.5px">${state.classKey === k ? "Active" : respecCost > 0 ? `${respecCost}g` : "Free"}</span>
+                    <span style="font-weight:700;font-size:12.5px;color:${state.classKey === k ? "var(--gold)" : isConf ? "var(--red)" : "var(--text)"}">${v.name}</span>
+                    <span class="${isConf ? "red" : "gold"}" style="font-size:10.5px;font-weight:700">${state.classKey === k ? "Active" : isConf ? `CONFIRM (-${respecCost}g)?` : respecCost > 0 ? `${respecCost}g` : "Free"}</span>
                 </div>
                 <div class="muted" style="font-size:10px">${v.trees}</div>
                 <div class="cyan" style="font-size:11px;margin-top:2px">${v.bonus}</div>
-            </div>`).join("");
+            </div>`;
+        }).join("");
 
         return `<div class="char-sheet">
             <div class="box">
@@ -2574,12 +2576,19 @@
             notify(`Repaired all ${sum.damaged} gear pieces (-${fmtGold(sum.gold)}${matStr ? `, ${matStr}` : ""})!`);
         }
         else if (act === "set-class") {
-            if (state.classKey === id && state.classPicked) { view.showSkillMgr = false; return; }
+            if (state.classKey === id && state.classPicked) { view.classSwapConfirm = null; view.showSkillMgr = false; return; }
             const fee = state.classPicked ? (150 + state.level * 25) : 0;
-            if (state.gold < fee) { notify(`Skill Manager requires ${fmtGold(fee)} to change class!`); return; }
+            if (fee > 0 && view.classSwapConfirm !== id) {
+                view.classSwapConfirm = id;
+                notify(`Click [${D.CLASSES[id].name}] AGAIN to confirm Class Respec for ${fmtGold(fee)}!`);
+                return;
+            }
+            if (state.gold < fee) { view.classSwapConfirm = null; notify(`Skill Manager requires ${fmtGold(fee)} to change class!`); return; }
             state.gold -= fee;
             state.classKey = id;
             state.classPicked = true;
+            state.combat.skillCds = [0, 0, 0];
+            view.classSwapConfirm = null;
             view.showSkillMgr = false;
             saveLocal();
             notify(fee > 0 ? `Respecced class to ${D.CLASSES[id].name} (-${fee}g)!` : `Selected starting class: ${D.CLASSES[id].name}!`);
