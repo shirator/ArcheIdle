@@ -313,8 +313,8 @@
     }
 
     const TOOL_REPAIR_MAT = {
-        rod_basic: "lumber", pickaxe_1: "iron_ingot", axe_1: "iron_ingot", rod_novice: "iron_ingot",
-        rod_veteran: "copper_ingot", pickaxe_2: "silver_ingot", axe_2: "silver_ingot",
+        rod_basic: "lumber", pickaxe_1: "iron_ingot", axe_1: "iron_ingot", pitchfork_1: "iron_ingot", rod_novice: "iron_ingot",
+        rod_veteran: "copper_ingot", pickaxe_2: "silver_ingot", axe_2: "silver_ingot", pitchfork_2: "silver_ingot",
         rod_expert: "silver_ingot", rod_master: "fine_lumber", rod_ultimate: "gold_ingot",
     };
 
@@ -327,6 +327,7 @@
     function getActiveToolForProf(profId) {
         if (profId === "mining") return (state.items.pickaxe_2 || 0) > 0 ? "pickaxe_2" : (state.items.pickaxe_1 || 0) > 0 ? "pickaxe_1" : null;
         if (profId === "logging") return (state.items.axe_2 || 0) > 0 ? "axe_2" : (state.items.axe_1 || 0) > 0 ? "axe_1" : null;
+        if (profId === "farming") return (state.items.pitchfork_2 || 0) > 0 ? "pitchfork_2" : (state.items.pitchfork_1 || 0) > 0 ? "pitchfork_1" : null;
         if (profId === "fishing") return [...ROD_ORDER].reverse().find((r) => (state.items[r] || 0) > 0) || null;
         return null;
     }
@@ -423,6 +424,10 @@
         } else if (rec.prof === "logging") {
             if ((state.items.axe_2 || 0) > 0 && getToolDur("axe_2") > 0) sec *= 0.70;
             else if ((state.items.axe_1 || 0) > 0 && getToolDur("axe_1") > 0) sec *= 0.85;
+            sec *= Math.pow(0.94, state.upgrades.dawndrop || 0);
+        } else if (rec.prof === "farming") {
+            if ((state.items.pitchfork_2 || 0) > 0 && getToolDur("pitchfork_2") > 0) sec *= 0.70;
+            else if ((state.items.pitchfork_1 || 0) > 0 && getToolDur("pitchfork_1") > 0) sec *= 0.85;
             sec *= Math.pow(0.94, state.upgrades.dawndrop || 0);
         } else if (rec.prof === "fishing") {
             sec *= Math.pow(0.93, state.upgrades.fishing_boat || 0);
