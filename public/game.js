@@ -809,36 +809,54 @@
         return g;
     }
 
-    function processOfflineProgress() {
+    function processOfflineProgress(overrideSec) {
         const now = Date.now();
-        const elapsed = Math.min(24 * 3600, Math.max(0, (now - (state.lastSavedAt || now)) / 1000));
+        const rawElapsed = (typeof overrideSec === "number")
+            ? overrideSec
+            : (now - (state.lastSavedAt || now)) / 1000;
+        const elapsed = Math.min(24 * 3600, Math.max(0, rawElapsed));
         if (elapsed < 30) return;
         state.playTimeSec = (state.playTimeSec || 0) + elapsed;
 
         const prevLP = state.labor;
+        const prevGold = state.gold;
+        const prevHonor = state.honor;
         state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * elapsed);
         const gainedLP = Math.floor(state.labor - prevLP);
         let runs = 0;
+        let remSec = elapsed;
 
-        if (state.active && state.active.mode === "recipe") {
+        // Process active recipe AND chained Action Queue tasks during offline time!
+        while (remSec > 0 && state.active && state.active.mode === "recipe") {
             const rec = D.RECIPES.find((r) => r.id === state.active.id);
-            if (rec) {
-                const maxRuns = Math.min(state.active.remaining || 9999, Math.floor(elapsed / getRecipeSec(rec)), 3000);
-                for (let i = 0; i < maxRuns; i++) {
-                    if (!completeRecipe(rec, true)) break;
-                    runs++;
-                    if (state.active.remaining > 0) {
-                        state.active.remaining -= 1;
-                        if (state.active.remaining <= 0) { state.active = null; break; }
-                    }
+            if (!rec) { state.active = null; if (!popNextQueue()) break; continue; }
+            const rSec = getRecipeSec(rec);
+            const maxRuns = Math.min(state.active.remaining || 9999, Math.floor(remSec / rSec), 3000);
+            let doneThis = 0;
+            for (let i = 0; i < maxRuns; i++) {
+                if (!completeRecipe(rec, true)) break;
+                runs++; doneThis++;
+                if (state.active.remaining > 0) {
+                    state.active.remaining -= 1;
+                    if (state.active.remaining <= 0) { state.active = null; break; }
                 }
             }
-        } else if (state.active && state.active.mode === "boss") {
+            remSec -= doneThis * rSec;
+            if (!state.active || doneThis === 0) {
+                if (doneThis === 0) state.active = null;
+                if (!popNextQueue()) break;
+            } else {
+                break; // Still working on infinite/remaining recipe
+            }
+        }
+
+        if (remSec > 0 && state.active && state.active.mode === "boss") {
             const b = D.BOSSES.find((x) => x.id === state.active.id);
             if (b) {
                 const { maxHp, dps, dr } = getCombatStats();
-                const killSec = Math.max(2, b.hp / Math.max(1, dps));
-                const maxRuns = Math.min(1500, Math.floor(elapsed / killSec));
+                const effDps = dps * 1.65; // Account for active 3-skill cooldown rotation
+                const killSec = Math.max(2, b.hp / Math.max(1, effDps));
+                const maxRuns = Math.min(2000, Math.floor(remSec / killSec));
                 const dmgPerKill = Math.max(1, Math.floor((killSec / 2) * b.atk * (1 - dr)));
                 for (let i = 0; i < maxRuns; i++) {
                     state.combat.hp -= dmgPerKill;
@@ -852,7 +870,14 @@
         const mins = Math.floor(elapsed / 60);
         const hrs = Math.floor(mins / 60);
         const tStr = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m`;
-        document.getElementById("offline-summary").textContent = `Away for ${tStr}: +${gainedLP} Labor regenerated, ${runs}x actions completed!`;
+        const gDiff = Math.max(0, state.gold - prevGold);
+        const hDiff = Math.max(0, state.honor - prevHonor);
+        const extras = [
+            gDiff > 0 ? `+${fmtGold(gDiff)}` : "",
+            hDiff > 0 ? `+${fmtNum(hDiff)} Honor` : "",
+        ].filter(Boolean).join(", ");
+        document.getElementById("offline-summary").textContent =
+            `Away for ${tStr}: +${fmtNum(gainedLP)} Labor, ${fmtNum(runs)}x actions completed${extras ? ` (${extras})` : ""}!`;
         document.getElementById("offline-modal").classList.remove("hidden");
         saveLocal();
     }
@@ -2770,11 +2795,21 @@
         return true;
     }
 
-    // ---------- 500ms Game Loop ----------
-    let saveTick = 0, cloudTick = 0, worldTick = 0;
+    // ---------- 500ms Game Loop (with Background-Tab Catch-Up!) ----------
+    let saveTick = 0, cloudTick = 0, worldTick = 0, lastLoopMs = Date.now();
     setInterval(() => {
-        if (!booted) return;
-        const sec = 0.5;
+        if (!booted) { lastLoopMs = Date.now(); return; }
+        const nowMs = Date.now();
+        const realDelta = (nowMs - lastLoopMs) / 1000;
+        lastLoopMs = nowMs;
+        // If browser throttled/froze this background tab for >= 30s, catch up via offline engine!
+        if (realDelta >= 30 && state.characterCreated) {
+            processOfflineProgress(realDelta);
+            renderChrome();
+            renderMain();
+            return;
+        }
+        const sec = Math.min(2.0, Math.max(0.1, realDelta));
         state.playTimeSec = (state.playTimeSec || 0) + sec;
         state.labor = Math.min(getMaxLabor(), state.labor + getLaborRegen() * sec);
 
@@ -2959,7 +2994,7 @@
         let lines = "";
         if (u.id === "patron") {
             const cLP = 5000 + cur * 500, nLP = 5000 + nxt * 500;
-            const cReg = (2.0 + cur * 0.75).toFixed(2), nReg = (2.0 + nxt * 0.75).toFixed(2);
+            const cReg = (1.50 + cur * 0.35).toFixed(2), nReg = (1.50 + nxt * 0.35).toFixed(2);
             lines = `<div>Max Labor: <b>${fmtNum(cLP)}</b>${isMax ? "" : ` → <span class="green">${fmtNum(nLP)}</span>`}</div>
                      <div>Base Regen: <b>${cReg}/s</b>${isMax ? "" : ` → <span class="green">${nReg}/s</span>`}</div>`;
         } else if (u.id === "fishing_boat") {
@@ -3022,8 +3057,9 @@
                 const cloudNewer = (cloudRes.updatedAt || 0) >= (state.lastSavedAt || 0);
                 // Always prefer cloud save if local isn't created, belongs to a different account, or is older
                 if (!state.characterCreated || !sameOwner || (cloudMerged.characterCreated && cloudNewer)) {
+                    // Preserve cloud timestamp BEFORE processOfflineProgress() runs!
+                    cloudMerged.lastSavedAt = cloudMerged.lastSavedAt || cloudRes.updatedAt || Date.now();
                     state = cloudMerged;
-                    saveLocal();
                     notify(`Loaded Discord Cloud save for ${state.playerName}!`);
                 }
             } else if (cloudRes.reason === "no_save") {
@@ -3040,11 +3076,27 @@
         }
 
         booted = true;
+        lastLoopMs = Date.now();
         if (!state.characterCreated) {
             openCharCreate();
         } else {
             processOfflineProgress();
+            saveLocal();
         }
+        document.addEventListener("visibilitychange", () => {
+            if (!booted || !state.characterCreated) return;
+            if (document.visibilityState === "hidden") {
+                saveLocal();
+            } else if (document.visibilityState === "visible") {
+                const gap = (Date.now() - lastLoopMs) / 1000;
+                lastLoopMs = Date.now();
+                if (gap >= 30) {
+                    processOfflineProgress(gap);
+                    renderChrome();
+                    renderMain();
+                }
+            }
+        });
         renderChrome();
         renderMain();
         refreshWorld();
