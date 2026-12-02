@@ -131,7 +131,14 @@
         const lTier = Math.max(1, Math.min(4, Number(saved.land && saved.land.tier) || 1));
         const maxPlots = (D.LAND_TIERS[lTier] && D.LAND_TIERS[lTier].plots) || 2;
         const oldPlots = (saved.land && Array.isArray(saved.land.plots)) ? saved.land.plots : [];
-        out.land = { tier: lTier, plots: Array.from({ length: maxPlots }, (_, i) => oldPlots[i] || null) };
+        out.land = { tier: lTier, plots: Array.from({ length: maxPlots }, (_, i) => {
+            const pl = oldPlots[i] || null;
+            if (pl && !D.LAND_CROPS.some((c) => c.id === pl.cropId)) {
+                out.items.cotton = (out.items.cotton || 0) + 14;
+                return null;
+            }
+            return pl;
+        }) };
         out.gear = {};
         D.GEAR_SLOTS.forEach((s) => {
             const g = (saved.gear && saved.gear[s.key]) || {};

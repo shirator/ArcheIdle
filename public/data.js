@@ -187,7 +187,7 @@ window.AA_DATA = {
         dried_flowers: { name: "Dried Flowers",                  icon: "icons/dried_flowers.png",grade: 1, cat: "proc",   sell: 1.8,  desc: "Processed from Azalea in Farming. Core Trade Pack material!" },
         saffron:       { name: "Saffron",                        icon: "icons/saffron.png",      grade: 2, cat: "mat",    sell: 2.8,  desc: "Grown on your Land (45m). Used in Mahadevi Saffron Trade Packs!" },
         aged_cheese:   { name: "Aged Cheese",                    icon: "icons/aged_cheese.png",  grade: 4, cat: "proc",   sell: 85.0, desc: "Aged 3h in a Larder on 16x16+ Land! Makes huge Gilda Trade Packs." },
-        cotton:        { name: "Cotton",                         icon: "icons/cotton.png",       grade: 0, cat: "mat",    sell: 0.7,  desc: "Grown in Farming or Land. Weave into Fabric." },
+        cotton:        { name: "Cotton",                         icon: "icons/cotton.png",       grade: 0, cat: "mat",    sell: 0.7,  desc: "Grown in Farming. Weave into Fabric." },
         grain:         { name: "Ground Grain",                   icon: "icons/grain.png",        grade: 0, cat: "mat",    sell: 0.8,  desc: "Grown in Farming. Used in Seed Oil, Cooking & Packs." },
         herb:          { name: "Medicinal Powder",               icon: "icons/herb.png",         grade: 1, cat: "mat",    sell: 1.5,  desc: "Grown in Farming. Used in Seed Oil & Healing Potions." },
         rare_herb:     { name: "Ginseng & Saffron",              icon: "icons/rare_herb.png",    grade: 2, cat: "mat",    sell: 4.5,  desc: "Grown in Farming. Used in Polished Oil & High Cooking." },
@@ -382,7 +382,6 @@ window.AA_DATA = {
 
     LAND_CROPS: [
         { id: "crop_azalea",  name: "Azalea",             icon: "icons/azalea.png",        sec: 900,   costGold: 2,  reqLand: 1, outId: "azalea",      outMin: 10, outMax: 14, prof: "farming", profXp: 25,  desc: "15m real time → Process into Dried Flowers for Trade Packs!" },
-        { id: "crop_cotton",  name: "Cotton",             icon: "icons/cotton.png",        sec: 1200,  costGold: 2,  reqLand: 1, outId: "cotton",      outMin: 12, outMax: 16, prof: "farming", profXp: 30,  desc: "20m real time → Weave into Fabric in Tailoring." },
         { id: "crop_saffron", name: "Saffron",            icon: "icons/saffron.png",       sec: 2700,  costGold: 6,  reqLand: 1, outId: "saffron",     outMin: 10, outMax: 14, prof: "farming", profXp: 55,  desc: "45m real time → Used in Mahadevi Saffron Trade Packs!" },
         { id: "crop_cedar",   name: "Cedar Sapling",      icon: "icons/cedar_sapling.png", sec: 3600,  costGold: 8,  reqLand: 1, outId: "hardwood",    outMin: 12, outMax: 18, prof: "logging", profXp: 75,  tsChance: 0.055, desc: "1h real time → Hardwood + 5.5% Thunderstruck Tree chance!" },
         { id: "crop_pine",    name: "Pine Sapling",       icon: "icons/pine_sapling.png",  sec: 7200,  costGold: 15, reqLand: 1, outId: "hardwood",    outMin: 16, outMax: 24, bonusOut: { id: "pine_sap", qty: 6 }, prof: "logging", profXp: 130, tsChance: 0.11, desc: "2h real time → Hardwood + Pine Sap + 11% Thunderstruck chance!" },
