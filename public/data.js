@@ -155,7 +155,7 @@ window.AA_DATA = {
         pickaxe_1:     { name: "Apprentice Pickaxe",             icon: "icons/pickaxe_1.png",    grade: 1, cat: "tool",   sell: 40,   desc: "Passive: -15% Mining time while in Bag." },
         pickaxe_2:     { name: "Master's Pickaxe",               icon: "icons/pickaxe_2.png",    grade: 4, cat: "tool",   sell: 420,  desc: "Passive: -30% Mining time while in Bag." },
         axe_1:         { name: "Apprentice Logging Axe",         icon: "icons/axe_1.png",        grade: 1, cat: "tool",   sell: 40,   desc: "Passive: -15% Logging time while in Bag." },
-        axe_2:         { name: "Master's Logging Axe",           icon: "icons/axe_1.png",        grade: 4, cat: "tool",   sell: 420,  desc: "Passive: -30% Logging time while in Bag." },
+        axe_2:         { name: "Master's Logging Axe",           icon: "icons/axe_2.png",        grade: 4, cat: "tool",   sell: 420,  desc: "Passive: -30% Logging time while in Bag." },
         // Ores & Ingots
         iron_ore:      { name: "Iron Ore",                       icon: "icons/iron_ore.png",     grade: 0, cat: "mat",    sell: 0.7,  desc: "Mined from Iron Veins. Smelt into Iron Ingots." },
         copper_ore:    { name: "Copper Ore",                     icon: "icons/copper_ore.png",   grade: 1, cat: "mat",    sell: 1.4,  desc: "Mined from Copper Veins. Smelt into Copper Ingots." },
