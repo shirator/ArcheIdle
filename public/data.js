@@ -370,9 +370,9 @@ window.AA_DATA = {
         { id: "red_charm",    name: "Red Charm (2.0x)",       costGold: 1600, costGilda: 2,  costHonor: 0    },
         { id: "anchor",       name: "Anchor Emblem (NoBrk)",  costGold: 2800, costGilda: 8,  costHonor: 0    },
         { id: "temper",       name: "Solar/Lunar Temper",     costGold: 280,  costGilda: 0,  costHonor: 0    },
-        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 120,  costGilda: 0,  costHonor: 150  },
-        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 450,  costGilda: 2,  costHonor: 450  },
-        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 1200, costGilda: 4,  costHonor: 1100 },
+        { id: "lunagem",      name: "T1 Clear Gem (+45 GS)",  costGold: 0,    costGilda: 0,  costHonor: 350  },
+        { id: "lunagem_t2",   name: "T2 Vivid Gem (+80 GS)",  costGold: 0,    costGilda: 0,  costHonor: 1200 },
+        { id: "lunagem_t3",   name: "T3 Lucid Gem (+125 GS)", costGold: 0,    costGilda: 0,  costHonor: 3500 },
     ],
 
     // Real-Time Land Ownership & Crop Plots (grows offline via Date.now()!)

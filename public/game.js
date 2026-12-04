@@ -1697,15 +1697,18 @@
     function renderShop() {
         const items = D.SHOP_ITEMS.map((it) => {
             const def = itemDef(it.id);
-            let p = `${it.costGold}g`;
-            if (it.costGilda > 0) p += ` + ${it.costGilda}G`;
-            if (it.costHonor > 0) p += ` + ${it.costHonor}H`;
+            const parts = [];
+            if (it.costGold > 0) parts.push(`${fmtNum(it.costGold)}g`);
+            if (it.costGilda > 0) parts.push(`${fmtNum(it.costGilda)}G`);
+            if (it.costHonor > 0) parts.push(`${fmtNum(it.costHonor)} Honor`);
+            const p = parts.join(" + ");
+            const pCls = (it.costGold === 0 && it.costGilda === 0 && it.costHonor > 0) ? "cyan" : "gold";
             return `<div class="item-row">
                 <div class="item-row-l">
                     ${framedIc(def.icon, def.grade, 34)}
                     <div>
                         <div style="font-weight:600;font-size:13px">${it.name} <span class="muted">(Own: ${state.items[it.id] || 0})</span></div>
-                        <div class="gold" style="font-size:11.5px">${p}</div>
+                        <div class="${pCls}" style="font-size:11.5px">${p}</div>
                     </div>
                 </div>
                 <div style="display:flex;gap:5px">
