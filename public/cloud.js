@@ -76,6 +76,19 @@ window.AA_CLOUD = (() => {
         }
     }
 
+    function saveToCloudKeepalive(state, summary) {
+        if (!navigator.onLine || !user) return;
+        try {
+            fetch("/api/save", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ state, summary }),
+                keepalive: true,
+            }).catch(() => {});
+        } catch (_) {}
+    }
+
     async function fetchLeaderboard() {
         if (!navigator.onLine) return { ok: false, list: [], reason: "Offline" };
         try {
@@ -157,6 +170,7 @@ window.AA_CLOUD = (() => {
         checkSession,
         loadFromCloud,
         saveToCloud,
+        saveToCloudKeepalive,
         fetchLeaderboard,
         inspectPlayer,
         fetchWorld,

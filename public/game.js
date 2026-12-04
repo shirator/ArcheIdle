@@ -862,21 +862,43 @@
             }
         }
 
+        let offlineNote = "";
         if (remSec > 0 && state.active && state.active.mode === "boss") {
             const b = D.BOSSES.find((x) => x.id === state.active.id);
             if (b) {
                 const { maxHp, dps, dr } = getCombatStats();
+                const clsB = getClassBonus();
+                const clsSkills = (D.CLASS_SKILLS && D.CLASS_SKILLS[state.classKey]) || D.CLASS_SKILLS.darkrunner;
+                if (!state.combat.hp || state.combat.hp <= 0) state.combat.hp = maxHp;
                 const effDps = dps * 1.65; // Account for active 3-skill cooldown rotation
                 const killSec = Math.max(2, b.hp / Math.max(1, effDps));
-                const maxRuns = Math.min(2000, Math.floor(remSec / killSec));
-                const dmgPerKill = Math.max(1, Math.floor((killSec / 2) * b.atk * (1 - dr)));
+                const maxRuns = Math.min(15000, Math.floor(remSec / killSec));
+                const hitsPerKill = killSec / 2;
+                // Account for Class Evasion, Passive Regen & Healing/DR skills just like live combat!
+                const avgDrBuff = clsSkills.reduce((acc, sk) => acc + (sk.drBuff ? sk.drBuff * Math.min(1, 6 / sk.cd) : 0), 0);
+                const effDr = Math.min(0.80, dr + avgDrBuff);
+                const rawDmgPerKill = hitsPerKill * b.atk * (1 - effDr) * (1 - (clsB.evasion || 0));
+                const regenPerKill = hitsPerKill * (clsB.regenPct ? maxHp * clsB.regenPct : 0);
+                const skillHealPerKill = clsSkills.reduce((acc, sk) => acc + (sk.healPct ? (killSec / sk.cd) * maxHp * sk.healPct * (clsB.healMul || 1) : 0), 0);
+                const netDmgPerKill = Math.max(0, Math.floor(rawDmgPerKill - regenPerKill - skillHealPerKill));
+                let diedOffline = false;
                 for (let i = 0; i < maxRuns; i++) {
-                    state.combat.hp -= dmgPerKill;
-                    tryAutoEat(maxHp, true);
-                    if (state.combat.hp <= 0) { state.combat.hp = maxHp; break; }
+                    if (netDmgPerKill > 0) {
+                        state.combat.hp -= netDmgPerKill;
+                        tryAutoEat(maxHp, true);
+                        if (state.combat.hp <= 0) {
+                            state.combat.hp = Math.max(1, Math.round(maxHp * 0.25));
+                            state.active = null;
+                            diedOffline = true;
+                            break;
+                        }
+                    } else {
+                        state.combat.hp = Math.min(maxHp, state.combat.hp + Math.round(maxHp * 0.05));
+                    }
                     awardBossKill(b, true);
                     runs++;
                 }
+                if (diedOffline) offlineNote = ` — Defeated by ${b.name} (out of food)!`;
             }
         }
         const mins = Math.floor(elapsed / 60);
@@ -889,7 +911,7 @@
             hDiff > 0 ? `+${fmtNum(hDiff)} Honor` : "",
         ].filter(Boolean).join(", ");
         document.getElementById("offline-summary").textContent =
-            `Away for ${tStr}: +${fmtNum(gainedLP)} Labor, ${fmtNum(runs)}x actions completed${extras ? ` (${extras})` : ""}!`;
+            `Away for ${tStr}: +${fmtNum(gainedLP)} Labor, ${fmtNum(runs)}x actions completed${extras ? ` (${extras})` : ""}!${offlineNote}`;
         document.getElementById("offline-modal").classList.remove("hidden");
         saveLocal();
     }
@@ -901,19 +923,29 @@
         return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
+    function buildCloudSummary() {
+        return {
+            gs: getTotalGS(),
+            relics: countRelics(),
+            highestGrade: D.GRADES[getHighestGrade()].name,
+            level: state.level,
+            classKey: state.classKey,
+        };
+    }
+
+    function flushCloudKeepalive() {
+        if (!booted || !state.characterCreated || !Cloud.isLoggedIn()) return;
+        saveLocal();
+        if (Cloud.saveToCloudKeepalive) Cloud.saveToCloudKeepalive(state, buildCloudSummary());
+    }
+
     async function syncCloudNow(toast = false) {
         if (!state.characterCreated || !Cloud.isLoggedIn()) {
             renderDiscordHeader();
             return;
         }
         renderDiscordHeader();
-        const res = await Cloud.saveToCloud(state, {
-            gs: getTotalGS(),
-            relics: countRelics(),
-            highestGrade: D.GRADES[getHighestGrade()].name,
-            level: state.level,
-            classKey: state.classKey,
-        });
+        const res = await Cloud.saveToCloud(state, buildCloudSummary());
         renderDiscordHeader();
         if (toast) notify(res.ok ? `Synced to Discord Cloud!` : `Cloud Sync skipped (${res.reason}) — saved locally.`);
     }
@@ -2354,7 +2386,7 @@
         }
     });
     document.getElementById("offline-close-btn").addEventListener("click", () => document.getElementById("offline-modal").classList.add("hidden"));
-    document.getElementById("btn-stop-task").addEventListener("click", () => { state.active = null; state.progress = 0; notify("Stopped running task."); renderChrome(); });
+    document.getElementById("btn-stop-task").addEventListener("click", () => { state.active = null; state.progress = 0; saveLocal(); syncCloudNow(false); notify("Stopped running task."); renderChrome(); });
 
     document.getElementById("event-go-btn").addEventListener("click", () => {
         const ev = getEventDef();
@@ -2403,6 +2435,7 @@
             const rem = view.repeatQty === 0 ? 0 : Math.min(view.repeatQty, getMaxCraftable(rec));
             state.active = { mode: "recipe", id: rec.id, remaining: rem };
             state.progress = 0;
+            saveLocal(); syncCloudNow(false);
             notify(`Started ${rec.name}...`);
         } else if (act === "sel-seed") { view.selectedSeed = id; }
         else if (act === "plant-plot") {
@@ -2651,9 +2684,10 @@
                 const mg = getMaxGearStatus();
                 if (!mg.ok) { notify(`FINAL BOSS SEALED! Max ALL 10 slots first: ${mg.prog}`); return; }
             } else if (getTotalGS() < b.reqGS) return;
-            if (state.active && state.active.mode === "boss" && state.active.id === id) { state.active = null; state.combat.enemyHp = 0; }
+            if (state.active && state.active.mode === "boss" && state.active.id === id) { state.active = null; state.combat.enemyHp = 0; saveLocal(); syncCloudNow(false); }
             else {
                 state.active = { mode: "boss", id }; state.combat.enemyHp = b.hp; state.combat.enemyMaxHp = b.hp; state.combat.atkTimer = 0;
+                saveLocal(); syncCloudNow(false);
                 if (b.reqMaxGear) notify("You entered the Final Chamber! Facing Kyrios, God of Destruction!!");
             }
         } else if (act === "cycle-food") {
@@ -2947,7 +2981,8 @@
 
     window.addEventListener("online", () => { notify("Back online — syncing with Discord Cloud..."); syncCloudNow(false); });
     window.addEventListener("offline", () => { Cloud.setOffline(); renderDiscordHeader(); notify("Offline mode — saving locally!"); });
-    window.addEventListener("beforeunload", () => { if (booted) saveLocal(); });
+    window.addEventListener("beforeunload", () => { flushCloudKeepalive(); });
+    window.addEventListener("pagehide", () => { flushCloudKeepalive(); });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
     // SFX Mute Toggle Button
@@ -3073,11 +3108,13 @@
                 const cloudMerged = mergeState(cloudRes.state);
                 cloudMerged.ownerDiscordId = user.id;
                 const sameOwner = state.ownerDiscordId === user.id;
-                const cloudNewer = (cloudRes.updatedAt || 0) >= (state.lastSavedAt || 0);
-                // Always prefer cloud save if local isn't created, belongs to a different account, or is older
+                const cloudTs = cloudMerged.lastSavedAt || cloudRes.updatedAt || 0;
+                const localTs = state.lastSavedAt || 0;
+                const cloudNewer = cloudTs > localTs;
+                // Always prefer cloud save if local isn't created, belongs to a different account, or is strictly older
                 if (!state.characterCreated || !sameOwner || (cloudMerged.characterCreated && cloudNewer)) {
                     // Preserve cloud timestamp BEFORE processOfflineProgress() runs!
-                    cloudMerged.lastSavedAt = cloudMerged.lastSavedAt || cloudRes.updatedAt || Date.now();
+                    cloudMerged.lastSavedAt = cloudTs || Date.now();
                     state = cloudMerged;
                     notify(`Loaded Discord Cloud save for ${state.playerName}!`);
                 }
@@ -3105,7 +3142,7 @@
         document.addEventListener("visibilitychange", () => {
             if (!booted || !state.characterCreated) return;
             if (document.visibilityState === "hidden") {
-                saveLocal();
+                flushCloudKeepalive();
             } else if (document.visibilityState === "visible") {
                 const gap = (Date.now() - lastLoopMs) / 1000;
                 lastLoopMs = Date.now();

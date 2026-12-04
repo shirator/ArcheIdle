@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
                 avatarUrl: user.avatarUrl || "",
                 gs: Math.max(0, Math.round(Number(summary.gs) || 0)),
                 prestige: Math.max(0, Math.floor(Number(state.prestige) || 0)),
-                relics: Math.max(0, Math.min(6, Math.floor(Number(summary.relics) || 0))),
+                relics: Math.max(0, Math.min(7, Math.floor(Number(summary.relics) || 0))),
                 level: Math.max(1, Math.floor(Number(summary.level || state.level) || 1)),
                 classKey: String(summary.classKey || state.classKey || "darkrunner").slice(0, 20),
                 highestGrade: String(summary.highestGrade || "Grand").slice(0, 20),
