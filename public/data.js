@@ -8,14 +8,14 @@ window.AA_DATA = {
 
     // Native ArcheAge Proficiency Ranks!
     PROF_RANKS: [
-        { name: "Amateur",    min: 0,      next: 10000,  laborRed: 0,  timeRed: 0,  expAdd: 0  },
-        { name: "Novice",     min: 10000,  next: 20000,  laborRed: 5,  timeRed: 5,  expAdd: 5  },
-        { name: "Veteran",    min: 20000,  next: 40000,  laborRed: 10, timeRed: 10, expAdd: 10 },
-        { name: "Expert",     min: 40000,  next: 70000,  laborRed: 15, timeRed: 15, expAdd: 15 },
-        { name: "Master",     min: 70000,  next: 110000, laborRed: 20, timeRed: 20, expAdd: 20 },
-        { name: "Authority",  min: 110000, next: 150000, laborRed: 25, timeRed: 25, expAdd: 25 },
-        { name: "Champion",   min: 150000, next: 190000, laborRed: 30, timeRed: 30, expAdd: 30 },
-        { name: "Famed",      min: 190000, next: 230000, laborRed: 35, timeRed: 35, expAdd: 40 },
+        { name: "Amateur",    tier: 0, color: "#b89462", min: 0,      next: 10000,  laborRed: 0,  timeRed: 0,  expAdd: 0  },
+        { name: "Novice",     tier: 1, color: "#4ade80", min: 10000,  next: 20000,  laborRed: 5,  timeRed: 5,  expAdd: 5  },
+        { name: "Veteran",    tier: 2, color: "#38bdf8", min: 20000,  next: 40000,  laborRed: 10, timeRed: 10, expAdd: 10 },
+        { name: "Expert",     tier: 3, color: "#c084fc", min: 40000,  next: 70000,  laborRed: 15, timeRed: 15, expAdd: 15 },
+        { name: "Master",     tier: 4, color: "#f59e0b", min: 70000,  next: 110000, laborRed: 20, timeRed: 20, expAdd: 20 },
+        { name: "Authority",  tier: 5, color: "#fb923c", min: 110000, next: 150000, laborRed: 25, timeRed: 25, expAdd: 25 },
+        { name: "Champion",   tier: 6, color: "#ef4444", min: 150000, next: 190000, laborRed: 30, timeRed: 30, expAdd: 30 },
+        { name: "Famed",      tier: 7, color: "#2dd4bf", min: 190000, next: 230000, laborRed: 35, timeRed: 35, expAdd: 40 },
     ],
 
     GRADES: [

@@ -1163,14 +1163,17 @@
             const val = state.prof[p.id] || 0;
             const rk = getProfRank(p.id);
             const pct = Math.min(100, ((val - rk.min) / Math.max(1, rk.next - rk.min)) * 100);
-            return `<div class="prof-card" data-act="open-prof" data-id="${p.id}">
-                <img class="prof-ic" src="${p.icon}" alt="${p.name}" />
+            const col = rk.color || "var(--tan-bar)";
+            const famedStyle = rk.tier >= 7 ? `border-color:${col};background:linear-gradient(90deg, rgba(45,212,191,0.12), var(--panel))` : "";
+            const badge = rk.tier >= 7 ? "★ " : rk.tier > 0 ? `T${rk.tier} ` : "";
+            return `<div class="prof-card" style="${famedStyle}" data-act="open-prof" data-id="${p.id}">
+                <img class="prof-ic" src="${p.icon}" alt="${p.name}" style="border-color:${col}" />
                 <div style="flex:1;min-width:0">
                     <div style="display:flex;justify-content:space-between;align-items:baseline">
                         <span style="font-weight:700;font-size:14px">${p.name}</span>
-                        <span class="gold" style="font-size:11.5px">${rk.name}</span>
+                        <span style="font-size:11.5px;font-weight:700;color:${col}">${badge}${rk.name}</span>
                     </div>
-                    <div class="prof-bar"><div class="prof-bar-fill" style="width:${pct}%"></div></div>
+                    <div class="prof-bar"><div class="prof-bar-fill" style="width:${pct}%;background:${col}"></div></div>
                     <div class="muted" style="font-size:11px">${fmtNum(val)} / ${fmtNum(rk.next)} • ${p.role}</div>
                 </div>
             </div>`;
@@ -1332,19 +1335,20 @@
                 <div class="craft-foot">You can make ${maxMake} &nbsp;|&nbsp; ${sec.toFixed(1)}s each &nbsp;|&nbsp; +${Math.max(4, Math.round(sel.labor * (sel.mats && sel.mats.length > 0 ? 1.25 : 1.0)))} Prof</div>`;
         }
 
+        const rkCol = rk.color || "var(--tan-bar)";
         return `
             <div class="folio-hdr">
                 <div class="folio-hdr-left">
                     <button class="back-btn" data-act="back-profs" title="Back to all Proficiencies">←</button>
-                    <img class="prof-ic" src="${pDef.icon}" alt="" />
+                    <img class="prof-ic" src="${pDef.icon}" alt="" style="border-color:${rkCol}" />
                     <div>
                         <div style="font-size:15px;font-weight:700">${pDef.name}</div>
                         <div class="muted">${fmtNum(pVal)} / ${fmtNum(rk.next)}</div>
-                        <div class="folio-xp-bar"><div class="folio-xp-fill" style="width:${pct}%"></div></div>
+                        <div class="folio-xp-bar"><div class="folio-xp-fill" style="width:${pct}%;background:${rkCol}"></div></div>
                     </div>
                 </div>
                 <div class="folio-rank">
-                    <div class="folio-rank-name">🛡️ ${rk.name}</div>
+                    <div class="folio-rank-name" style="color:${rkCol}">🛡️ ${rk.tier >= 7 ? "★ " : rk.tier > 0 ? `T${rk.tier} ` : ""}${rk.name}</div>
                     <div class="folio-rank-bon">-${rk.laborRed}% Labor &nbsp; -${rk.timeRed}% Time &nbsp; +${rk.expAdd}% EXP</div>
                 </div>
             </div>
