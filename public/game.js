@@ -1862,10 +1862,11 @@
             </div>`;
         };
 
-        // Best owned rod, pickaxe, axe
+        // Best owned rod, pickaxe, axe, pitchfork
         const bestRod = [...ROD_ORDER].reverse().find((r) => (state.items[r] || 0) > 0) || null;
         const bestPick = (state.items.pickaxe_2 || 0) > 0 ? "pickaxe_2" : (state.items.pickaxe_1 || 0) > 0 ? "pickaxe_1" : null;
         const bestAxe = (state.items.axe_2 || 0) > 0 ? "axe_2" : (state.items.axe_1 || 0) > 0 ? "axe_1" : null;
+        const bestFork = (state.items.pitchfork_2 || 0) > 0 ? "pitchfork_2" : (state.items.pitchfork_1 || 0) > 0 ? "pitchfork_1" : null;
 
         const toolBox = (id, fallbackLabel) => {
             if (!id) return `<div class="pd-slot" style="opacity:0.3;border:1px dashed var(--border)" title="No ${fallbackLabel} crafted yet (Handicrafts)"></div>`;
@@ -1966,6 +1967,7 @@
                     ${toolBox(bestRod, "Fishing Rod")}
                     ${toolBox(bestPick, "Pickaxe")}
                     ${toolBox(bestAxe, "Logging Axe")}
+                    ${toolBox(bestFork, "Farming Pitchfork")}
                 </div>
             </div>
         </div>`;
