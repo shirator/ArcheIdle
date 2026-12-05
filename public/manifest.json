@@ -1,9 +1,9 @@
 {
-  "name": "ArcheAge Idle — Melvor Edition",
-  "short_name": "AA Idle",
+  "name": "ArcheAge Idle — Folio Edition",
+  "short_name": "ArcheIdle",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#191715",
   "theme_color": "#db8f57",
-  "description": "Offline-first ArcheAge Classic Melvor-style Idle RPG with Cloud Sync & Leaderboard"
+  "description": "Free browser ArcheAge Classic Idle RPG with 11 proficiencies, real-time Land, Mythic Erenor Forge, World Bosses & Discord Cloud Save"
 }
